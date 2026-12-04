@@ -7,6 +7,7 @@ on:
       - '.github/workflows/build.yml'
       - 'package/ga36-control-center/**'
       - 'home/.local/share/applications/**'
+      - 'home/.local/share/ga36-control-center/**'
   workflow_dispatch:
     inputs:
       goodluckos_ref:
@@ -71,16 +72,19 @@ jobs:
               grep -q "^BR2_PACKAGE_GA36_CONTROL_CENTER=y$" /src/out/.config
               make -C /src/buildroot O=/src/out BR2_EXTERNAL=/src BR2_DL_DIR=/src/dl ga36-control-center
               test -x /src/out/target/usr/bin/ga36-control-center
+              test -f /src/out/target/usr/lib/libimgui.so
             '
 
       - name: Assemble HOME installer and inspect ARM binary
         run: |
           set -euo pipefail
-          mkdir -p dist/GA36-Control-Center-HOME/.local/share/ga36-control-center
+          mkdir -p dist/GA36-Control-Center-HOME/.local/share/ga36-control-center/lib
           mkdir -p dist/GA36-Control-Center-HOME/.local/share/applications
           install -m 0755 "$RUNNER_TEMP/glos-out/target/usr/bin/ga36-control-center" dist/ga36-control-center-armhf
           install -m 0755 "$RUNNER_TEMP/glos-out/target/usr/bin/ga36-control-center" dist/GA36-Control-Center-HOME/.local/share/ga36-control-center/ga36-control-center
           cp home/.local/share/applications/ga36-control-center.puppy dist/GA36-Control-Center-HOME/.local/share/applications/
+          cp home/.local/share/ga36-control-center/launch.sh dist/GA36-Control-Center-HOME/.local/share/ga36-control-center/launch.sh
+          install -m 0644 "$RUNNER_TEMP/glos-out/target/usr/lib/libimgui.so" dist/GA36-Control-Center-HOME/.local/share/ga36-control-center/lib/libimgui.so
           cat > dist/GA36-Control-Center-HOME/LEIA-ME.txt <<'TXT'
           GA36 CONTROL CENTER - INSTALACAO
 
