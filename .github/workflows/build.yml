@@ -1,6 +1,12 @@
 name: Build GA36 Control Center
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build.yml'
+      - 'package/ga36-control-center/**'
+      - 'home/.local/share/applications/**'
   workflow_dispatch:
     inputs:
       goodluckos_ref:
@@ -27,7 +33,7 @@ jobs:
 
       - name: Check out GoodLuckOS source
         env:
-          GLOS_REF: ${{ inputs.goodluckos_ref }}
+          GLOS_REF: ${{ inputs.goodluckos_ref || 'main' }}
         run: |
           set -euo pipefail
           git clone --filter=blob:none https://github.com/CodeZombie/goodluckOS.git "$RUNNER_TEMP/goodluckOS"
