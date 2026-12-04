@@ -19,7 +19,7 @@ O workflow clona o GoodLuckOS em uma pasta temporária, registra o nosso pacote 
 4. Ejete o cartão com segurança e ligue o console.
 5. No Puppy, abra **System → GA36 Control Center**.
 
-O registro usa o formato modular `.puppy`, carregado de `/home/player/.local/share/applications/`. Não depende de USB Network, SSH ou mudanças na instalação do Puppy.
+O registro usa o formato modular `.puppy`, carregado de `/home/player/.local/share/applications/`. O pacote leva também a versão de `libimgui.so` produzida pelo mesmo build, carregada apenas pelo lançador local; não substitui a biblioteca do sistema. Não depende de USB Network, SSH ou mudanças na instalação do Puppy.
 
 ## Escopo da primeira versão
 
