@@ -2,6 +2,6 @@
 CATEGORY=System
 NAME=GA36 Control Center
 DESCRIPTION=Monitor CPU, memory, GPU, battery, audio and system details
-COMMAND=/home/player/.local/share/ga36-control-center/ga36-control-center
+COMMAND=sh /home/player/.local/share/ga36-control-center/launch.sh
 ICON=/usr/share/icons/system-settings.png
 TERMINAL=0
