@@ -1,0 +1,115 @@
+name: Build GA36 Control Center
+
+on:
+  workflow_dispatch:
+    inputs:
+      goodluckos_ref:
+        description: "GoodLuckOS branch, tag, or commit to build against"
+        required: true
+        default: "main"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ga36-control-center-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-armhf:
+    name: ARMv7 hard-float build with GoodLuckOS Buildroot
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - name: Check out this project
+        uses: actions/checkout@v4
+
+      - name: Check out GoodLuckOS source
+        env:
+          GLOS_REF: ${{ inputs.goodluckos_ref }}
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none https://github.com/CodeZombie/goodluckOS.git "$RUNNER_TEMP/goodluckOS"
+          git -C "$RUNNER_TEMP/goodluckOS" checkout --detach "$GLOS_REF"
+          echo "GOODLUCKOS_SHA=$(git -C "$RUNNER_TEMP/goodluckOS" rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "Building against GoodLuckOS commit $(git -C "$RUNNER_TEMP/goodluckOS" rev-parse --short HEAD)"
+
+      - name: Register add-on in a temporary GoodLuckOS Buildroot tree
+        run: |
+          set -euo pipefail
+          GLOS="$RUNNER_TEMP/goodluckOS"
+          mkdir -p "$GLOS/rootfs/package/ga36-control-center"
+          cp -a package/ga36-control-center/. "$GLOS/rootfs/package/ga36-control-center/"
+          printf '\nsource "../package/ga36-control-center/Config.in"\n' >> "$GLOS/rootfs/package/Config.in"
+          printf '\nBR2_PACKAGE_GA36_CONTROL_CENTER=y\n' >> "$GLOS/rootfs/configs/goodluck_defconfig"
+
+      - name: Build GoodLuckOS Buildroot container
+        run: docker build --pull -t ga36-goodluck-builder "$RUNNER_TEMP/goodluckOS/rootfs"
+
+      - name: Compile the ARM application and Buildroot dependencies
+        run: |
+          set -euo pipefail
+          GLOS="$RUNNER_TEMP/goodluckOS"
+          mkdir -p "$RUNNER_TEMP/glos-out" "$RUNNER_TEMP/glos-dl"
+          docker run --rm \
+            -v "$GLOS/rootfs/scripts:/src/scripts:ro" \
+            -v "$GLOS/rootfs/board:/src/board:ro" \
+            -v "$GLOS/rootfs/configs:/src/configs:ro" \
+            -v "$GLOS/rootfs/package:/src/package:ro" \
+            -v "$RUNNER_TEMP/glos-out:/src/out" \
+            -v "$RUNNER_TEMP/glos-dl:/src/dl" \
+            ga36-goodluck-builder bash -lc '
+              set -euo pipefail
+              make -C /src/buildroot O=/src/out BR2_EXTERNAL=/src BR2_DL_DIR=/src/dl goodluck_defconfig
+              grep -q "^BR2_PACKAGE_GA36_CONTROL_CENTER=y$" /src/out/.config
+              make -C /src/buildroot O=/src/out BR2_EXTERNAL=/src BR2_DL_DIR=/src/dl ga36-control-center
+              test -x /src/out/target/usr/bin/ga36-control-center
+            '
+
+      - name: Assemble HOME installer and inspect ARM binary
+        run: |
+          set -euo pipefail
+          mkdir -p dist/GA36-Control-Center-HOME/.local/share/ga36-control-center
+          mkdir -p dist/GA36-Control-Center-HOME/.local/share/applications
+          install -m 0755 "$RUNNER_TEMP/glos-out/target/usr/bin/ga36-control-center" dist/ga36-control-center-armhf
+          install -m 0755 "$RUNNER_TEMP/glos-out/target/usr/bin/ga36-control-center" dist/GA36-Control-Center-HOME/.local/share/ga36-control-center/ga36-control-center
+          cp home/.local/share/applications/ga36-control-center.puppy dist/GA36-Control-Center-HOME/.local/share/applications/
+          cat > dist/GA36-Control-Center-HOME/LEIA-ME.txt <<'TXT'
+          GA36 CONTROL CENTER - INSTALACAO
+
+          1. Abra a particao HOME do cartao microSD no Windows.
+          2. Copie a pasta .local desta pasta para a raiz da particao HOME.
+          3. Se ja existir HOME/.local, mescle as pastas. NAO apague a pasta existente.
+          4. Ejete o cartao com seguranca, coloque-o no console e ligue o GoodLuckOS.
+          5. No Puppy, abra System > GA36 Control Center.
+
+          O aplicativo e somente de leitura nesta versao. Nao altera kernel,
+          drivers, frequencias, configuracoes de energia ou emuladores.
+          TXT
+          file dist/ga36-control-center-armhf
+          readelf -h dist/ga36-control-center-armhf | tee dist/ELF-header.txt
+          readelf -d dist/ga36-control-center-armhf | tee dist/ELF-dependencies.txt
+          cd dist && zip -qr GA36-Control-Center-HOME.zip GA36-Control-Center-HOME
+
+      - name: Record build provenance
+        run: |
+          {
+            echo "GoodLuckOS repository: https://github.com/CodeZombie/goodluckOS"
+            echo "GoodLuckOS commit: $GOODLUCKOS_SHA"
+            echo "Project commit: $GITHUB_SHA"
+            echo "Build workflow: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > dist/BUILD-INFO.txt
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: GA36-Control-Center-HOME
+          path: |
+            dist/GA36-Control-Center-HOME.zip
+            dist/ga36-control-center-armhf
+            dist/ELF-header.txt
+            dist/ELF-dependencies.txt
+            dist/BUILD-INFO.txt
+          if-no-files-found: error
+          retention-days: 30
