@@ -82,6 +82,8 @@ jobs:
           mkdir -p dist/GA36-Control-Center-HOME/.local/share/applications
           install -m 0755 "$RUNNER_TEMP/glos-out/target/usr/bin/ga36-control-center" dist/ga36-control-center-armhf
           install -m 0755 "$RUNNER_TEMP/glos-out/target/usr/bin/ga36-control-center" dist/GA36-Control-Center-HOME/.local/share/ga36-control-center/ga36-control-center
+          install -m 0755 "$RUNNER_TEMP/glos-out/target/usr/bin/ga36-gpu-benchmark" dist/GA36-Control-Center-HOME/.local/share/ga36-control-center/ga36-gpu-benchmark
+          install -m 0755 "$RUNNER_TEMP/glos-out/target/usr/bin/ga36-gpu-benchmark" dist/ga36-gpu-benchmark-armhf
           cp home/.local/share/applications/ga36-control-center.puppy dist/GA36-Control-Center-HOME/.local/share/applications/
           cp home/.local/share/ga36-control-center/launch.sh dist/GA36-Control-Center-HOME/.local/share/ga36-control-center/launch.sh
           install -m 0644 "$RUNNER_TEMP/glos-out/target/usr/lib/libimgui.so" dist/GA36-Control-Center-HOME/.local/share/ga36-control-center/lib/libimgui.so
@@ -94,7 +96,7 @@ jobs:
           4. Ejete o cartao com seguranca, coloque-o no console e ligue o GoodLuckOS.
           5. No Puppy, abra System > GA36 Control Center.
 
-          O aplicativo e somente de leitura nesta versao. Nao altera kernel,
+          O monitor e somente de leitura. O benchmark GLES roda em processo separado e nao altera kernel,
           drivers, frequencias, configuracoes de energia ou emuladores.
           TXT
           file dist/ga36-control-center-armhf
@@ -118,6 +120,7 @@ jobs:
           path: |
             dist/GA36-Control-Center-HOME.zip
             dist/ga36-control-center-armhf
+            dist/ga36-gpu-benchmark-armhf
             dist/ELF-header.txt
             dist/ELF-dependencies.txt
             dist/BUILD-INFO.txt
