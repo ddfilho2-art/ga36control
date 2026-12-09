@@ -83,15 +83,17 @@ capturing one controlled Lima -> unbind/rebind -> GL session test.
  }
 --- a/drivers/gpu/drm/lima/lima_drv.c
 +++ b/drivers/gpu/drm/lima/lima_drv.c
-@@ -3,6 +3,7 @@
- 
+@@ -6,6 +6,8 @@
+ #include <linux/platform_device.h>
+ #include <linux/uaccess.h>
  #include <linux/slab.h>
 +#include <linux/printk.h>
- 
- #include <drm/drm_gem.h>
- #include <drm/drm_vblank.h>
-@@ -233,6 +234,8 @@ static int lima_drm_driver_open(struct drm_device *dev, struct drm_file *file)
- 	}
++#include <linux/sched.h>
+ #include <linux/pm_runtime.h>
+ #include <drm/drm_ioctl.h>
+ #include <drm/drm_drv.h>
+@@ -227,6 +229,8 @@ static int lima_drm_driver_open(struct drm_device *dev, struct drm_file *file)
+ 	lima_ctx_mgr_init(&priv->ctx_mgr);
  
  	file->driver_priv = priv;
 +	pr_info("lima-vm-debug: post-open file=%p vm=%p pid=%d comm=%s\n",
@@ -99,7 +101,7 @@ capturing one controlled Lima -> unbind/rebind -> GL session test.
  	return 0;
  
  err_out0:
-@@ -243,6 +246,8 @@ static void lima_drm_driver_postclose(struct drm_device *dev, struct drm_file *file)
+@@ -239,6 +243,8 @@ static void lima_drm_driver_postclose(struct drm_device *dev, struct drm_file *file)
  {
  	struct lima_drm_priv *priv = file->driver_priv;
  
