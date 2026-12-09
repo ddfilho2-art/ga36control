@@ -358,7 +358,7 @@ int main(int,char**) {
     // have been released. This avoids racing two SDL processes for DRM master.
     if(!requestedBenchmarkLevel.empty()) {
         const char *benchmarkPath="/home/player/.local/share/ga36-control-center/ga36-gpu-benchmark";
-        std::fprintf(stderr,"GA36 GPU Benchmark: starting level=%s duration=%s s after SDL shutdown\\n",
+        std::fprintf(stderr,"GA36 GPU Benchmark: starting level=%s duration=%s s after SDL shutdown\n",
                      requestedBenchmarkLevel.c_str(),requestedBenchmarkSeconds.c_str());
         std::fflush(stderr);
         execl(benchmarkPath,"ga36-gpu-benchmark",
