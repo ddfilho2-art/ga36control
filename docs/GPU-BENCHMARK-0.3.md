@@ -2,7 +2,7 @@
 
 ## Objetivo
 
-Adicionar uma área de diagnóstico gráfico ao GA36 Control Center sem alterar o comportamento do monitor atual. A tela principal continua usando o SDL2 + SDLRenderer2 do GoodLuckOS. Cada benchmark gráfico roda em um processo auxiliar isolado, com o renderizador selecionado somente para aquele processo.
+Adicionar uma área de diagnóstico gráfico ao GA36 Control Center sem alterar o comportamento do monitor atual. A tela principal continua usando o SDL2 + SDLRenderer2 do GoodLuckOS. Ao selecionar um teste, o Control Center encerra seu loop, destrói o renderer e a janela, finaliza o SDL e somente então substitui o executável atual pelo binário de benchmark GLES. Assim, os recursos DRM/KMS do monitor são liberados antes da inicialização SDL/EGL do benchmark.
 
 ## Estado verificado na base GoodLuckOS consultada
 
@@ -21,7 +21,7 @@ A lista será construída dinamicamente com base no que o dispositivo realmente 
 3. **Softpipe (CPU)** — opção experimental quando o build incluir Softpipe e o contexto confirmar esse renderer.
 4. **Outros renderizadores** — somente listar se forem detectados e testáveis; não exibir opções fictícias.
 
-A seleção não muda configuração global, arquivos do sistema, kernel ou módulos. O app inicia o teste filho com ambiente específico e encerra o processo ao terminar. Nunca definir MESA_GL_VERSION_OVERRIDE ou MESA_GLES_VERSION_OVERRIDE para simular suporte.
+A seleção não muda configuração global, arquivos do sistema, kernel ou módulos. O Control Center encerra completamente o SDL antes de iniciar o executável de teste; o benchmark grava seus resultados e o usuário pode reabrir o monitor depois. Nunca definir MESA_GL_VERSION_OVERRIDE ou MESA_GLES_VERSION_OVERRIDE para simular suporte.
 
 ## Níveis de teste
 
@@ -84,6 +84,6 @@ Comparações só são válidas com a mesma resolução, nível, duração, API 
 3. Os testes intermediário e avançado indicam claramente a API exigida.
 4. O teste avançado renderiza uma cena 3D real, não apenas uma animação 2D.
 5. OpenGL desktop 3.0 só aparece como disponível após criação e validação de contexto real.
-6. O fechamento do benchmark restaura o Control Center e não deixa processos filhos ativos.
+6. O benchmark só começa depois que o Control Center liberou a janela SDL/DRM; ao terminar, o usuário pode reabrir o Control Center para consultar o histórico.
 7. O modo padrão continua usando o caminho gráfico original do GoodLuckOS.
 8. A compilação ARMhf é validada no GitHub Actions; o comportamento final ainda exige teste no console físico.
