@@ -236,6 +236,51 @@ void gpuPage(const SDL_RendererInfo& ri) {
     value("BIBLIOTECAS EGL / GLES / DRI MAPEADAS",libs.empty()?"Nenhuma identificada no processo":libs);
     value("OPENGL / EGL", "Versao detalhada ainda nao consultada por contexto EGL independente; nao anunciamos versoes presumidas.");
 }
+bool launchGpuBenchmark(const char *level,const char *seconds) {
+    const pid_t pid=fork();
+    if(pid<0)return false;
+    if(pid==0) {
+        execl("/usr/bin/ga36-gpu-benchmark","ga36-gpu-benchmark","--level",level,
+              "--seconds",seconds,"--output",
+              "/home/player/.local/share/ga36-control-center/gpu-results.jsonl",
+              (char*)NULL);
+        _exit(127);
+    }
+    return true;
+}
+std::string lastBenchmarkResults() {
+    std::ifstream f("/home/player/.local/share/ga36-control-center/gpu-results.jsonl");
+    std::string line, last, previous;
+    while(std::getline(f,line)){previous=last;last=line;}
+    return previous.empty()?last:previous+"\n"+last;
+}
+void gpuLabPage() {
+    value("BENCHMARK GLES", "Executa um processo separado com contexto OpenGL ES 2.0 real. O monitor fecha antes do teste para liberar a tela e evitar contaminar a medicao.");
+    value("RENDERIZADOR ATUAL DO SISTEMA",gpuDriver());
+    value("DRIVER ARM MALI r6p2", "O teste automatico nao troca modulos. Para testar o driver ARM, a execucao deve ser iniciada pelo wrapper glos-gpu do pacote goodluckOS-mali-driver, que faz a troca e a restauracao de forma isolada.");
+    ImGui::Separator();
+    ImGui::TextWrapped("Escolha um nivel. O Control Center sera fechado e o benchmark abrira sua propria janela. Ao terminar, o resultado sera gravado em gpu-results.jsonl. Reabra o Control Center para consultar o historico.");
+    if(ImGui::Button("Executar basico - 15 s",ImVec2(-1,36))) {
+        if(launchGpuBenchmark("basic","15")) { ImGui::OpenPopup("bench_started"); }
+    }
+    if(ImGui::Button("Executar intermediario - 30 s",ImVec2(-1,36))) {
+        if(launchGpuBenchmark("intermediate","30")) { ImGui::OpenPopup("bench_started"); }
+    }
+    if(ImGui::Button("Executar avancado 3D - 60 s",ImVec2(-1,36))) {
+        if(launchGpuBenchmark("advanced","60")) { ImGui::OpenPopup("bench_started"); }
+    }
+    if(ImGui::BeginPopupModal("bench_started",NULL,ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::TextWrapped("Benchmark iniciado. O aplicativo sera fechado para liberar o dispositivo grafico.");
+        if(ImGui::Button("Continuar",ImVec2(160,0))) { ImGui::CloseCurrentPopup(); }
+        ImGui::EndPopup();
+    }
+    ImGui::Separator();
+    ImGui::TextDisabled("ULTIMOS RESULTADOS (JSONL)");
+    const std::string results=lastBenchmarkResults();
+    ImGui::BeginChild("gpu_results",ImVec2(0,120),true);
+    ImGui::TextWrapped("%s",results.empty()?"Nenhum benchmark executado ainda.":results.c_str());
+    ImGui::EndChild();
+}
 void powerPage(const Battery& b,const std::vector<Temp>& t) {
     if(!b.found)value("BATERIA","Nenhuma fonte Battery exposta em /sys/class/power_supply");
     else {
@@ -303,6 +348,7 @@ int main(int,char**) {
             if(ImGui::BeginTabItem("CPU")){ImGui::BeginChild("cpu",ImVec2(0,0),false);cpuPage(cpu);ImGui::EndChild();ImGui::EndTabItem();}
             if(ImGui::BeginTabItem("Memoria")){ImGui::BeginChild("memory",ImVec2(0,0),false);memoryPage(mem);ImGui::EndChild();ImGui::EndTabItem();}
             if(ImGui::BeginTabItem("GPU")){ImGui::BeginChild("gpu",ImVec2(0,0),false);gpuPage(ri);ImGui::EndChild();ImGui::EndTabItem();}
+            if(ImGui::BeginTabItem("GPU Lab")){ImGui::BeginChild("gpu_lab",ImVec2(0,0),false);gpuLabPage();ImGui::EndChild();ImGui::EndTabItem();}
             if(ImGui::BeginTabItem("Energia")){ImGui::BeginChild("power",ImVec2(0,0),false);powerPage(batt,temps);ImGui::EndChild();ImGui::EndTabItem();}
             if(ImGui::BeginTabItem("Audio")){ImGui::BeginChild("audio",ImVec2(0,0),false);audioPage();ImGui::EndChild();ImGui::EndTabItem();}
             if(ImGui::BeginTabItem("Sistema")){ImGui::BeginChild("system",ImVec2(0,0),false);systemPage();ImGui::EndChild();ImGui::EndTabItem();}
