@@ -1,0 +1,110 @@
+From: GA36 diagnostics
+Subject: [DEBUG ONLY] drm/lima: trace VM page-table allocation and release
+
+This instrumentation is for one diagnostic kernel build only. It does not
+change allocation, reference-counting, driver binding, or free behaviour.
+
+It answers four questions in the kernel log:
+  - which DRM open created each Lima VM;
+  - which page-table blocks were allocated for that VM;
+  - whether the corresponding DRM postclose happened;
+  - whether lima_vm_release freed the same VM and its page-table blocks.
+
+Apply against the GoodLuckOS Linux 7.2.9 source. Remove this patch after
+capturing one controlled Lima -> unbind/rebind -> GL session test.
+
+--- a/drivers/gpu/drm/lima/lima_vm.c
++++ b/drivers/gpu/drm/lima/lima_vm.c
+@@ -3,6 +3,7 @@
+ 
+ #include <linux/slab.h>
+ #include <linux/dma-mapping.h>
++#include <linux/printk.h>
+ 
+ #include "lima_device.h"
+ #include "lima_vm.h"
+@@ -53,6 +54,9 @@ static int lima_vm_map_page(struct lima_vm *vm, dma_addr_t pa, u32 va)
+ 			&vm->bts[pbe].dma, GFP_KERNEL | __GFP_NOWARN | __GFP_ZERO);
+ 		if (!vm->bts[pbe].cpu)
+ 			return -ENOMEM;
++
++		pr_info("lima-vm-debug: alloc vm=%p pbe=%u cpu=%p dma=%pad bytes=%u\n",
++			vm, pbe, vm->bts[pbe].cpu, &vm->bts[pbe].dma,
++			LIMA_PAGE_SIZE << LIMA_VM_NUM_PT_PER_BT_SHIFT);
+ 
+ 		pts = vm->bts[pbe].dma;
+ 		pd = vm->pd.cpu + (pbe << LIMA_VM_NUM_PT_PER_BT_SHIFT);
+@@ -215,6 +219,8 @@ struct lima_vm *lima_vm_create(struct lima_device *dev)
+ 	vm->pd.cpu = dma_alloc_wc(dev->dev, LIMA_PAGE_SIZE, &vm->pd.dma,
+ 				  GFP_KERNEL | __GFP_NOWARN | __GFP_ZERO);
+ 	if (!vm->pd.cpu)
+ 		goto err_out0;
++	pr_info("lima-vm-debug: create vm=%p pd_cpu=%p pd_dma=%pad bytes=%u\n",
++		vm, vm->pd.cpu, &vm->pd.dma, LIMA_PAGE_SIZE);
+ 
+ 	if (dev->dlbu_cpu) {
+ 		int err = lima_vm_map_page(
+@@ -237,10 +243,20 @@ void lima_vm_release(struct kref *kref)
+ {
+ 	struct lima_vm *vm = container_of(kref, struct lima_vm, refcount);
+ 	int i;
++	unsigned int nr_bts = 0;
++
++	for (i = 0; i < LIMA_VM_NUM_BT; i++)
++		if (vm->bts[i].cpu)
++			nr_bts++;
++
++	pr_info("lima-vm-debug: release vm=%p pd_dma=%pad bts=%u expected_bytes=%u\n",
++		vm, &vm->pd.dma, nr_bts,
++		LIMA_PAGE_SIZE + nr_bts *
++		(LIMA_PAGE_SIZE << LIMA_VM_NUM_PT_PER_BT_SHIFT));
+ 
+ 	drm_mm_takedown(&vm->mm);
+ 
+ 	for (i = 0; i < LIMA_VM_NUM_BT; i++) {
+-		if (vm->bts[i].cpu)
++		if (vm->bts[i].cpu) {
++			pr_info("lima-vm-debug: free vm=%p pbe=%d cpu=%p dma=%pad bytes=%u\n",
++				vm, i, vm->bts[i].cpu, &vm->bts[i].dma,
++				LIMA_PAGE_SIZE << LIMA_VM_NUM_PT_PER_BT_SHIFT);
+ 			dma_free_wc(vm->dev->dev, LIMA_PAGE_SIZE << LIMA_VM_NUM_PT_PER_BT_SHIFT,
+ 				    vm->bts[i].cpu, vm->bts[i].dma);
++		}
+ 	}
+ 
+-	if (vm->pd.cpu)
++	if (vm->pd.cpu) {
++		pr_info("lima-vm-debug: free-pd vm=%p cpu=%p dma=%pad bytes=%u\n",
++			vm, vm->pd.cpu, &vm->pd.dma, LIMA_PAGE_SIZE);
+ 		dma_free_wc(vm->dev->dev, LIMA_PAGE_SIZE, vm->pd.cpu, vm->pd.dma);
++	}
+ 
+ 	kfree(vm);
+ }
+--- a/drivers/gpu/drm/lima/lima_drv.c
++++ b/drivers/gpu/drm/lima/lima_drv.c
+@@ -3,6 +3,7 @@
+ 
+ #include <linux/slab.h>
++#include <linux/printk.h>
+ 
+ #include <drm/drm_gem.h>
+ #include <drm/drm_vblank.h>
+@@ -233,6 +234,8 @@ static int lima_drm_driver_open(struct drm_device *dev, struct drm_file *file)
+ 	}
+ 
+ 	file->driver_priv = priv;
++	pr_info("lima-vm-debug: post-open file=%p vm=%p pid=%d comm=%s\n",
++		file, priv->vm, task_pid_nr(current), current->comm);
+ 	return 0;
+ 
+ err_out0:
+@@ -243,6 +246,8 @@ static void lima_drm_driver_postclose(struct drm_device *dev, struct drm_file *file)
+ {
+ 	struct lima_drm_priv *priv = file->driver_priv;
+ 
++	pr_info("lima-vm-debug: post-close file=%p vm=%p pid=%d comm=%s\n",
++		file, priv->vm, task_pid_nr(current), current->comm);
+ 	lima_ctx_mgr_fini(&priv->ctx_mgr);
+ 	lima_vm_put(priv->vm);
+ 	kfree(priv);
