@@ -327,7 +327,8 @@ int main(int,char**) {
     for(int i=0;i<SDL_NumJoysticks();++i)if(SDL_IsGameController(i)){pad=SDL_GameControllerOpen(i);if(pad)break;}
     SDL_RendererInfo ri;std::memset(&ri,0,sizeof(ri));SDL_GetRendererInfo(r,&ri);
     CpuMeter cpu;Memory mem=readMemory();std::vector<Temp> temps=temperatures();Battery batt=readBattery();
-    Uint32 last=0;bool running=true;\n    std::string requestedBenchmarkLevel,requestedBenchmarkSeconds;
+    Uint32 last=0;bool running=true;
+    std::string requestedBenchmarkLevel,requestedBenchmarkSeconds;
     while(running){
         SDL_Event e;while(SDL_PollEvent(&e)){ImGui_ImplSDL2_ProcessEvent(&e);if(e.type==SDL_QUIT)running=false;if(e.type==SDL_KEYDOWN&&e.key.keysym.sym==SDLK_ESCAPE)running=false;}
         Uint32 now=SDL_GetTicks();if(now-last>=500){cpu.update();mem=readMemory();temps=temperatures();batt=readBattery();last=now;}
