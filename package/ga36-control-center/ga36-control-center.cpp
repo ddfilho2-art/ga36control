@@ -254,25 +254,20 @@ std::string lastBenchmarkResults() {
     while(std::getline(f,line)){previous=last;last=line;}
     return previous.empty()?last:previous+"\n"+last;
 }
-void gpuLabPage() {
+bool gpuLabPage() {\n    bool started=false;
     value("BENCHMARK GLES", "Executa um processo separado com contexto OpenGL ES 2.0 real. O monitor fecha antes do teste para liberar a tela e evitar contaminar a medicao.");
     value("RENDERIZADOR ATUAL DO SISTEMA",gpuDriver());
     value("DRIVER ARM MALI r6p2", "O teste automatico nao troca modulos. Para testar o driver ARM, a execucao deve ser iniciada pelo wrapper glos-gpu do pacote goodluckOS-mali-driver, que faz a troca e a restauracao de forma isolada.");
     ImGui::Separator();
     ImGui::TextWrapped("Escolha um nivel. O Control Center sera fechado e o benchmark abrira sua propria janela. Ao terminar, o resultado sera gravado em gpu-results.jsonl. Reabra o Control Center para consultar o historico.");
     if(ImGui::Button("Executar basico - 15 s",ImVec2(-1,36))) {
-        if(launchGpuBenchmark("basic","15")) { ImGui::OpenPopup("bench_started"); }
+        started=launchGpuBenchmark("basic","15");
     }
     if(ImGui::Button("Executar intermediario - 30 s",ImVec2(-1,36))) {
-        if(launchGpuBenchmark("intermediate","30")) { ImGui::OpenPopup("bench_started"); }
+        started=launchGpuBenchmark("intermediate","30");
     }
     if(ImGui::Button("Executar avancado 3D - 60 s",ImVec2(-1,36))) {
-        if(launchGpuBenchmark("advanced","60")) { ImGui::OpenPopup("bench_started"); }
-    }
-    if(ImGui::BeginPopupModal("bench_started",NULL,ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::TextWrapped("Benchmark iniciado. O aplicativo sera fechado para liberar o dispositivo grafico.");
-        if(ImGui::Button("Continuar",ImVec2(160,0))) { ImGui::CloseCurrentPopup(); }
-        ImGui::EndPopup();
+        started=launchGpuBenchmark("advanced","60");
     }
     ImGui::Separator();
     ImGui::TextDisabled("ULTIMOS RESULTADOS (JSONL)");
@@ -348,7 +343,7 @@ int main(int,char**) {
             if(ImGui::BeginTabItem("CPU")){ImGui::BeginChild("cpu",ImVec2(0,0),false);cpuPage(cpu);ImGui::EndChild();ImGui::EndTabItem();}
             if(ImGui::BeginTabItem("Memoria")){ImGui::BeginChild("memory",ImVec2(0,0),false);memoryPage(mem);ImGui::EndChild();ImGui::EndTabItem();}
             if(ImGui::BeginTabItem("GPU")){ImGui::BeginChild("gpu",ImVec2(0,0),false);gpuPage(ri);ImGui::EndChild();ImGui::EndTabItem();}
-            if(ImGui::BeginTabItem("GPU Lab")){ImGui::BeginChild("gpu_lab",ImVec2(0,0),false);gpuLabPage();ImGui::EndChild();ImGui::EndTabItem();}
+            if(ImGui::BeginTabItem("GPU Lab")){ImGui::BeginChild("gpu_lab",ImVec2(0,0),false);if(gpuLabPage())running=false;ImGui::EndChild();ImGui::EndTabItem();}
             if(ImGui::BeginTabItem("Energia")){ImGui::BeginChild("power",ImVec2(0,0),false);powerPage(batt,temps);ImGui::EndChild();ImGui::EndTabItem();}
             if(ImGui::BeginTabItem("Audio")){ImGui::BeginChild("audio",ImVec2(0,0),false);audioPage();ImGui::EndChild();ImGui::EndTabItem();}
             if(ImGui::BeginTabItem("Sistema")){ImGui::BeginChild("system",ImVec2(0,0),false);systemPage();ImGui::EndChild();ImGui::EndTabItem();}
