@@ -123,7 +123,7 @@ int main(int argc,char **argv) {
     if(level=="intermediate") { glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA); }
     std::vector<double> frames; frames.reserve(seconds*60+2000);
     Uint32 start=SDL_GetTicks(), warm=start+2000, end=start+(Uint32)(seconds+2)*1000, last=start;
-    double cpuBefore=cpuPercent();
+    cpuPercent();
     unsigned long long draws=0; bool quit=false; float angle=0;
     while(!quit && SDL_GetTicks()<end) {
         SDL_Event ev; while(SDL_PollEvent(&ev)) if(ev.type==SDL_QUIT) quit=true;
@@ -153,7 +153,7 @@ int main(int argc,char **argv) {
     std::sort(frames.begin(),frames.end());
     double avg=frames.empty()?0:(double)frames.size()*1000.0/std::max(1u,finish-warm);
     double p50=frames.empty()?0:frames[frames.size()/2], p95=frames.empty()?0:frames[(frames.size()-1)*95/100], p99=frames.empty()?0:frames[(frames.size()-1)*99/100];
-    double low1=0; if(!frames.empty()) { size_t n=std::max((size_t)1,frames.size()/100); double sum=0; for(size_t i=0;i<n;i++)sum+=frames[i]; low1=1000.0/(sum/n); }
+    double low1=0; if(!frames.empty()) { size_t n=std::max((size_t)1,frames.size()/100); double sum=0; for(size_t i=0;i<n;i++)sum+=frames[frames.size()-1-i]; low1=1000.0/(sum/n); }
     double cpuSample=cpuPercent();
     const char *v=vendor?vendor:"unknown", *r=renderer?renderer:"unknown", *ver=version?version:"unknown";
     std::ostream *out=&std::cout; std::ofstream file;
