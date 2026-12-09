@@ -8,6 +8,7 @@ on:
       - 'package/ga36-control-center/**'
       - 'home/.local/share/applications/**'
       - 'home/.local/share/ga36-control-center/**'
+      - 'diagnostics/**'
   workflow_dispatch:
     inputs:
       goodluckos_ref:
@@ -32,6 +33,9 @@ jobs:
       - name: Check out this project
         uses: actions/checkout@v4
 
+      - name: Prepare build log directory
+        run: mkdir -p "$RUNNER_TEMP/ga36-build-logs"
+
       - name: Check out GoodLuckOS source
         env:
           GLOS_REF: ${{ inputs.goodluckos_ref || 'main' }}
@@ -52,33 +56,30 @@ jobs:
           printf '\nBR2_PACKAGE_GA36_CONTROL_CENTER=y\n' >> "$GLOS/rootfs/configs/goodluck_defconfig"
 
       - name: Build GoodLuckOS Buildroot container
-        run: docker build --pull -t ga36-goodluck-builder "$RUNNER_TEMP/goodluckOS/rootfs"
+        run: |
+          set -euo pipefail
+          docker build --pull -t ga36-goodluck-builder "$RUNNER_TEMP/goodluckOS/rootfs" 2>&1 | tee "$RUNNER_TEMP/ga36-build-logs/docker-build.log"
 
       - name: Compile the ARM application and Buildroot dependencies
         run: |
           set -euo pipefail
           GLOS="$RUNNER_TEMP/goodluckOS"
           mkdir -p "$RUNNER_TEMP/glos-out" "$RUNNER_TEMP/glos-dl"
-          docker run --rm \
-            -v "$GLOS/rootfs/scripts:/src/scripts:ro" \
-            -v "$GLOS/rootfs/board:/src/board:ro" \
-            -v "$GLOS/rootfs/configs:/src/configs:ro" \
-            -v "$GLOS/rootfs/package:/src/package:ro" \
-            -v "$RUNNER_TEMP/glos-out:/src/out" \
-            -v "$RUNNER_TEMP/glos-dl:/src/dl" \
-            ga36-goodluck-builder bash -lc '
+          docker run --rm             -v "$GLOS/rootfs/scripts:/src/scripts:ro"             -v "$GLOS/rootfs/board:/src/board:ro"             -v "$GLOS/rootfs/configs:/src/configs:ro"             -v "$GLOS/rootfs/package:/src/package:ro"             -v "$RUNNER_TEMP/glos-out:/src/out"             -v "$RUNNER_TEMP/glos-dl:/src/dl"             ga36-goodluck-builder bash -lc '
               set -euo pipefail
               make -C /src/buildroot O=/src/out BR2_EXTERNAL=/src BR2_DL_DIR=/src/dl goodluck_defconfig
               grep -q "^BR2_PACKAGE_GA36_CONTROL_CENTER=y$" /src/out/.config
               make -C /src/buildroot O=/src/out BR2_EXTERNAL=/src BR2_DL_DIR=/src/dl ga36-control-center
               test -x /src/out/target/usr/bin/ga36-control-center
+              test -x /src/out/target/usr/bin/ga36-gpu-benchmark
               test -f /src/out/target/usr/lib/libimgui.so
-            '
+            ' 2>&1 | tee "$RUNNER_TEMP/ga36-build-logs/buildroot-compile.log"
 
-      - name: Assemble HOME installer and inspect ARM binary
+      - name: Assemble HOME installer and inspect ARM binaries
         run: |
           set -euo pipefail
           mkdir -p dist/GA36-Control-Center-HOME/.local/share/ga36-control-center/lib
+          mkdir -p dist/GA36-Control-Center-HOME/.local/share/ga36-control-center/diagnostics
           mkdir -p dist/GA36-Control-Center-HOME/.local/share/applications
           install -m 0755 "$RUNNER_TEMP/glos-out/target/usr/bin/ga36-control-center" dist/ga36-control-center-armhf
           install -m 0755 "$RUNNER_TEMP/glos-out/target/usr/bin/ga36-control-center" dist/GA36-Control-Center-HOME/.local/share/ga36-control-center/ga36-control-center
@@ -86,18 +87,42 @@ jobs:
           install -m 0755 "$RUNNER_TEMP/glos-out/target/usr/bin/ga36-gpu-benchmark" dist/ga36-gpu-benchmark-armhf
           cp home/.local/share/applications/ga36-control-center.puppy dist/GA36-Control-Center-HOME/.local/share/applications/
           cp home/.local/share/ga36-control-center/launch.sh dist/GA36-Control-Center-HOME/.local/share/ga36-control-center/launch.sh
+          cp diagnostics/cma-lima-snapshot.sh dist/GA36-Control-Center-HOME/.local/share/ga36-control-center/diagnostics/
           install -m 0644 "$RUNNER_TEMP/glos-out/target/usr/lib/libimgui.so" dist/GA36-Control-Center-HOME/.local/share/ga36-control-center/lib/libimgui.so
           cat > dist/GA36-Control-Center-HOME/LEIA-ME.txt <<'TXT'
-          GA36 CONTROL CENTER - INSTALACAO
+          GA36 CONTROL CENTER - VERSAO CANDIDATA PARA TESTE
 
-          1. Abra a particao HOME do cartao microSD no Windows.
-          2. Copie a pasta .local desta pasta para a raiz da particao HOME.
-          3. Se ja existir HOME/.local, mescle as pastas. NAO apague a pasta existente.
-          4. Ejete o cartao com seguranca, coloque-o no console e ligue o GoodLuckOS.
-          5. No Puppy, abra System > GA36 Control Center.
+          INSTALACAO
+          1. Use um cartao microSD de teste confiavel. NAO use o cartao original.
+          2. Abra a particao HOME do cartao no Windows.
+          3. Copie a pasta .local desta pasta para a raiz da particao HOME.
+          4. Se ja existir HOME/.local, mescle as pastas. NAO apague a pasta existente.
+          5. Ejete o cartao com seguranca, coloque-o no console e ligue o GoodLuckOS.
+          6. No Puppy, abra System > GA36 Control Center.
 
-          O monitor e somente de leitura. O benchmark GLES roda em processo separado e nao altera kernel,
-          drivers, frequencias, configuracoes de energia ou emuladores.
+          LOGS DE EXECUCAO
+          O launcher grava stdout/stderr e erros do benchmark em:
+          /home/player/.local/share/ga36-control-center/logs/control-center.log
+          O log tem rotacao limitada. O resultado numerico do benchmark GLES fica em:
+          /home/player/.local/share/ga36-control-center/gpu-results.jsonl
+
+          DIAGNOSTICO CMA/LIMA
+          O script somente leitura fica em:
+          /home/player/.local/share/ga36-control-center/diagnostics/cma-lima-snapshot.sh
+          Execute como root:
+          sh /home/player/.local/share/ga36-control-center/diagnostics/cma-lima-snapshot.sh 00-fresh-boot
+          Repita depois de uma sessao Lima e depois de cada teste de GPU/driver.
+          Os snapshots ficam em /home/player/cma-lima-diagnostics/.
+
+          IMPORTANTE
+          O Control Center e o benchmark nao trocam drivers nem alteram frequencias,
+          kernel ou parametros de energia. O driver ARM Mali r6p2 e um conjunto
+          separado (mali.ko, glos_fbfix.ko, helpers e libMali proprietaria) e nao
+          esta embutido neste instalador; a tela GPU Lab nao deve ser interpretada
+          como um seletor automatico de drivers.
+          A perda CMA/Lima conhecida continua sob investigacao. Interrompa os testes
+          se aparecer tela preta, falha de alocacao ou instabilidade; reiniciar limpa
+          a perda CMA acumulada, mas nao corrige a causa.
           TXT
           file dist/ga36-control-center-armhf
           readelf -h dist/ga36-control-center-armhf | tee dist/ELF-header.txt
@@ -105,18 +130,23 @@ jobs:
           cd dist && zip -qr GA36-Control-Center-HOME.zip GA36-Control-Center-HOME
 
       - name: Record build provenance
+        if: always()
         run: |
+          mkdir -p dist/build-logs
+          cp -a "$RUNNER_TEMP/ga36-build-logs/." dist/build-logs/ 2>/dev/null || true
           {
             echo "GoodLuckOS repository: https://github.com/CodeZombie/goodluckOS"
-            echo "GoodLuckOS commit: $GOODLUCKOS_SHA"
+            echo "GoodLuckOS commit: ${GOODLUCKOS_SHA:-not-checked-out}"
             echo "Project commit: $GITHUB_SHA"
             echo "Build workflow: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo "Status: inspect this workflow run; artifact presence does not imply device runtime validation."
           } > dist/BUILD-INFO.txt
 
-      - name: Upload build artifacts
+      - name: Upload installer, binaries and build logs
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: GA36-Control-Center-HOME
+          name: GA36-Control-Center-test-build
           path: |
             dist/GA36-Control-Center-HOME.zip
             dist/ga36-control-center-armhf
@@ -124,5 +154,6 @@ jobs:
             dist/ELF-header.txt
             dist/ELF-dependencies.txt
             dist/BUILD-INFO.txt
-          if-no-files-found: error
+            dist/build-logs/**
+          if-no-files-found: warn
           retention-days: 30
