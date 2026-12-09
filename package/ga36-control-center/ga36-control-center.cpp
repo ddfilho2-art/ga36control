@@ -236,16 +236,12 @@ void gpuPage(const SDL_RendererInfo& ri) {
     value("BIBLIOTECAS EGL / GLES / DRI MAPEADAS",libs.empty()?"Nenhuma identificada no processo":libs);
     value("OPENGL / EGL", "Versao detalhada ainda nao consultada por contexto EGL independente; nao anunciamos versoes presumidas.");
 }
-bool launchGpuBenchmark(const char *level,const char *seconds) {
-    const pid_t pid=fork();
-    if(pid<0)return false;
-    if(pid==0) {
-        execl("/home/player/.local/share/ga36-control-center/ga36-gpu-benchmark","ga36-gpu-benchmark","--level",level,
-              "--seconds",seconds,"--output",
-              "/home/player/.local/share/ga36-control-center/gpu-results.jsonl",
-              (char*)NULL);
-        _exit(127);
-    }
+bool requestGpuBenchmark(const char *level,const char *seconds,
+                          std::string& requestedLevel,std::string& requestedSeconds) {
+    // Defer exec until the Control Center has completely shut down SDL.
+    // This releases the current DRM/KMS display before the GLES process starts.
+    requestedLevel=level;
+    requestedSeconds=seconds;
     return true;
 }
 std::string lastBenchmarkResults() {
@@ -254,7 +250,7 @@ std::string lastBenchmarkResults() {
     while(std::getline(f,line)){previous=last;last=line;}
     return previous.empty()?last:previous+"\n"+last;
 }
-bool gpuLabPage() {
+bool gpuLabPage(std::string& requestedLevel,std::string& requestedSeconds) {
     bool started=false;
     value("BENCHMARK GLES", "Executa um processo separado com contexto OpenGL ES 2.0 real. O monitor fecha antes do teste para liberar a tela e evitar contaminar a medicao.");
     value("RENDERIZADOR ATUAL DO SISTEMA",gpuDriver());
@@ -262,13 +258,13 @@ bool gpuLabPage() {
     ImGui::Separator();
     ImGui::TextWrapped("Escolha um nivel. O Control Center sera fechado e o benchmark abrira sua propria janela. Ao terminar, o resultado sera gravado em gpu-results.jsonl. Reabra o Control Center para consultar o historico.");
     if(ImGui::Button("Executar basico - 15 s",ImVec2(-1,36))) {
-        started=launchGpuBenchmark("basic","15");
+        started=requestGpuBenchmark("basic","15",requestedLevel,requestedSeconds);
     }
     if(ImGui::Button("Executar intermediario - 30 s",ImVec2(-1,36))) {
-        started=launchGpuBenchmark("intermediate","30");
+        started=requestGpuBenchmark("intermediate","30",requestedLevel,requestedSeconds);
     }
     if(ImGui::Button("Executar avancado 3D - 60 s",ImVec2(-1,36))) {
-        started=launchGpuBenchmark("advanced","60");
+        started=requestGpuBenchmark("advanced","60",requestedLevel,requestedSeconds);
     }
     ImGui::Separator();
     ImGui::TextDisabled("ULTIMOS RESULTADOS (JSONL)");
@@ -331,7 +327,7 @@ int main(int,char**) {
     for(int i=0;i<SDL_NumJoysticks();++i)if(SDL_IsGameController(i)){pad=SDL_GameControllerOpen(i);if(pad)break;}
     SDL_RendererInfo ri;std::memset(&ri,0,sizeof(ri));SDL_GetRendererInfo(r,&ri);
     CpuMeter cpu;Memory mem=readMemory();std::vector<Temp> temps=temperatures();Battery batt=readBattery();
-    Uint32 last=0;bool running=true;
+    Uint32 last=0;bool running=true;\n    std::string requestedBenchmarkLevel,requestedBenchmarkSeconds;
     while(running){
         SDL_Event e;while(SDL_PollEvent(&e)){ImGui_ImplSDL2_ProcessEvent(&e);if(e.type==SDL_QUIT)running=false;if(e.type==SDL_KEYDOWN&&e.key.keysym.sym==SDLK_ESCAPE)running=false;}
         Uint32 now=SDL_GetTicks();if(now-last>=500){cpu.update();mem=readMemory();temps=temperatures();batt=readBattery();last=now;}
@@ -345,7 +341,7 @@ int main(int,char**) {
             if(ImGui::BeginTabItem("CPU")){ImGui::BeginChild("cpu",ImVec2(0,0),false);cpuPage(cpu);ImGui::EndChild();ImGui::EndTabItem();}
             if(ImGui::BeginTabItem("Memoria")){ImGui::BeginChild("memory",ImVec2(0,0),false);memoryPage(mem);ImGui::EndChild();ImGui::EndTabItem();}
             if(ImGui::BeginTabItem("GPU")){ImGui::BeginChild("gpu",ImVec2(0,0),false);gpuPage(ri);ImGui::EndChild();ImGui::EndTabItem();}
-            if(ImGui::BeginTabItem("GPU Lab")){ImGui::BeginChild("gpu_lab",ImVec2(0,0),false);if(gpuLabPage())running=false;ImGui::EndChild();ImGui::EndTabItem();}
+            if(ImGui::BeginTabItem("GPU Lab")){ImGui::BeginChild("gpu_lab",ImVec2(0,0),false);if(gpuLabPage(requestedBenchmarkLevel,requestedBenchmarkSeconds))running=false;ImGui::EndChild();ImGui::EndTabItem();}
             if(ImGui::BeginTabItem("Energia")){ImGui::BeginChild("power",ImVec2(0,0),false);powerPage(batt,temps);ImGui::EndChild();ImGui::EndTabItem();}
             if(ImGui::BeginTabItem("Audio")){ImGui::BeginChild("audio",ImVec2(0,0),false);audioPage();ImGui::EndChild();ImGui::EndTabItem();}
             if(ImGui::BeginTabItem("Sistema")){ImGui::BeginChild("system",ImVec2(0,0),false);systemPage();ImGui::EndChild();ImGui::EndTabItem();}
@@ -356,5 +352,22 @@ int main(int,char**) {
     }
     if(pad)SDL_GameControllerClose(pad);
     ImGui_ImplSDLRenderer2_Shutdown();ImGui_ImplSDL2_Shutdown();ImGui::DestroyContext();
-    SDL_DestroyRenderer(r);SDL_DestroyWindow(w);SDL_Quit();return 0;
+    SDL_DestroyRenderer(r);SDL_DestroyWindow(w);SDL_Quit();
+
+    // The current process becomes the benchmark only after SDL/DRM resources
+    // have been released. This avoids racing two SDL processes for DRM master.
+    if(!requestedBenchmarkLevel.empty()) {
+        const char *benchmarkPath="/home/player/.local/share/ga36-control-center/ga36-gpu-benchmark";
+        std::fprintf(stderr,"GA36 GPU Benchmark: starting level=%s duration=%s s after SDL shutdown\\n",
+                     requestedBenchmarkLevel.c_str(),requestedBenchmarkSeconds.c_str());
+        std::fflush(stderr);
+        execl(benchmarkPath,"ga36-gpu-benchmark",
+              "--level",requestedBenchmarkLevel.c_str(),
+              "--seconds",requestedBenchmarkSeconds.c_str(),
+              "--output","/home/player/.local/share/ga36-control-center/gpu-results.jsonl",
+              (char*)NULL);
+        std::perror("GA36 GPU Benchmark: exec failed");
+        return 127;
+    }
+    return 0;
 }
