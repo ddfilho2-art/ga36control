@@ -240,7 +240,7 @@ bool launchGpuBenchmark(const char *level,const char *seconds) {
     const pid_t pid=fork();
     if(pid<0)return false;
     if(pid==0) {
-        execl("/usr/bin/ga36-gpu-benchmark","ga36-gpu-benchmark","--level",level,
+        execl("/home/player/.local/share/ga36-control-center/ga36-gpu-benchmark","ga36-gpu-benchmark","--level",level,
               "--seconds",seconds,"--output",
               "/home/player/.local/share/ga36-control-center/gpu-results.jsonl",
               (char*)NULL);
