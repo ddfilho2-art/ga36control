@@ -1,10 +1,10 @@
 # Build and compatibility notes
 
-- Target architecture comes from the selected GoodLuckOS `goodluck_defconfig`. The current official configuration selects ARM Cortex-A7, hard-float, NEON and VFPv4.
+- Target architecture comes from the selected `ddfilho2-art/goodluckOS` `goodluck_defconfig` by default (repository and ref are configurable). The integration configuration selects ARM Cortex-A7, hard-float, NEON and VFPv4.
 - Dear ImGui and SDL2 are existing GoodLuckOS custom packages. This application links against their staging headers and libraries and uses the same SDL2 + SDLRenderer2 ImGui backend as the official System Settings application.
-- GitHub Actions builds the official GoodLuckOS rootfs Docker image, temporarily registers this package in the external Buildroot tree, and requests the `ga36-control-center` package target. It does not compile the kernel or final SD-card image.
-- The HOME installer contains the ARM executable and a modular `.puppy` launcher entry. It assumes the device already has the SDL2 and ImGui runtime libraries supplied by GoodLuckOS.
-- The build artifact records the exact GoodLuckOS commit SHA. Re-run the workflow against the desired branch, tag, or commit when GoodLuckOS changes.
+- GitHub Actions builds the selected GoodLuckOS rootfs Docker image, registers/updates this package idempotently in the external Buildroot tree, and requests the `ga36-control-center` package target. It does not compile the kernel or final SD-card image.
+- The HOME installer contains both ARM executables, the modular `.puppy` launcher entry, an application-private `libimgui.so`, and the CMA/Lima read-only diagnostic. The private library avoids replacing the system ImGui runtime.
+- The build artifact records the exact GoodLuckOS repository, ref and commit SHA. Re-run against the same ref to reproduce the build, or select another ref when the base system changes.
 
 ## First on-device test
 
