@@ -2,7 +2,7 @@ name: Build GA36 Control Center
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'feature/0.3.0-gpu-benchmark']
     paths:
       - '.github/workflows/build.yml'
       - 'package/ga36-control-center/**'
