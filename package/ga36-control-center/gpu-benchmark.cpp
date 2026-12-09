@@ -123,10 +123,11 @@ int main(int argc,char **argv) {
     if(level=="intermediate") { glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA); }
     std::vector<double> frames; frames.reserve(seconds*60+2000);
     Uint32 start=SDL_GetTicks(), warm=start+2000, end=start+(Uint32)(seconds+2)*1000, last=start;
+    double cpuBefore=cpuPercent();
     unsigned long long draws=0; bool quit=false; float angle=0;
     while(!quit && SDL_GetTicks()<end) {
         SDL_Event ev; while(SDL_PollEvent(&ev)) if(ev.type==SDL_QUIT) quit=true;
-        Uint32 now=SDL_GetTicks(); float dt=(now-last)/1000.0f; last=now; angle+=dt;
+        Uint32 now=SDL_GetTicks(); Uint32 frameMs=now-last; float dt=frameMs/1000.0f; last=now; angle+=dt;
         glViewport(0,0,640,480); glClearColor(.035f,.055f,.08f,1); glClear(GL_COLOR_BUFFER_BIT|(level=="advanced"?GL_DEPTH_BUFFER_BIT:0));
         glUseProgram(p); glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,tex);
         float model[16], proj[16], m[16]; identity(model);
@@ -146,17 +147,18 @@ int main(int argc,char **argv) {
             }
         }
         SDL_GL_SwapWindow(w);
-        if(now>=warm) frames.push_back((double)(now-last?now-last:1));
+        if(now>=warm) frames.push_back((double)std::max(1u,frameMs));
     }
     Uint32 finish=SDL_GetTicks(); glFinish();
     std::sort(frames.begin(),frames.end());
     double avg=frames.empty()?0:(double)frames.size()*1000.0/std::max(1u,finish-warm);
     double p50=frames.empty()?0:frames[frames.size()/2], p95=frames.empty()?0:frames[(frames.size()-1)*95/100], p99=frames.empty()?0:frames[(frames.size()-1)*99/100];
     double low1=0; if(!frames.empty()) { size_t n=std::max((size_t)1,frames.size()/100); double sum=0; for(size_t i=0;i<n;i++)sum+=frames[i]; low1=1000.0/(sum/n); }
+    double cpuSample=cpuPercent();
     const char *v=vendor?vendor:"unknown", *r=renderer?renderer:"unknown", *ver=version?version:"unknown";
     std::ostream *out=&std::cout; std::ofstream file;
     if(!output.empty()) { file.open(output.c_str(),std::ios::app); if(file)out=&file; }
-    *out<<"{\"level\":\""<<level<<"\",\"api\":\"OpenGL ES\",\"vendor\":\""<<v<<"\",\"renderer\":\""<<r<<"\",\"version\":\""<<ver<<"\",\"fps_avg\":"<<avg<<",\"fps_1pct_low\":"<<low1<<",\"frame_ms_p50\":"<<p50<<",\"frame_ms_p95\":"<<p95<<",\"frame_ms_p99\":"<<p99<<",\"draw_vertices\":"<<draws<<",\"cpu_percent_sample\":"<<cpuPercent()<<",\"mem_available_kb\":"<<memAvailableKB()<<",\"temperature_c\":"<<temperatureC()<<"}\n";
+    *out<<"{\"level\":\""<<level<<"\",\"api\":\"OpenGL ES\",\"vendor\":\""<<v<<"\",\"renderer\":\""<<r<<"\",\"version\":\""<<ver<<"\",\"fps_avg\":"<<avg<<",\"fps_1pct_low\":"<<low1<<",\"frame_ms_p50\":"<<p50<<",\"frame_ms_p95\":"<<p95<<",\"frame_ms_p99\":"<<p99<<",\"draw_vertices\":"<<draws<<",\"cpu_percent_sample\":"<<cpuSample<<",\"mem_available_kb\":"<<memAvailableKB()<<",\"temperature_c\":"<<temperatureC()<<"}\n";
     out->flush();
     glDeleteTextures(1,&tex); glDeleteProgram(p); SDL_GL_DeleteContext(ctx); SDL_DestroyWindow(w); SDL_Quit();
     return frames.empty()?7:0;
