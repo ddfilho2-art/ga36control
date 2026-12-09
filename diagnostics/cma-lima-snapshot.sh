@@ -130,6 +130,10 @@ OUT="$OUT_DIR/${STAMP}-${LABEL}.txt"
   fi
   echo
 
+  echo "===== LIMA VM LIFETIME TRACE ====="
+  dmesg 2>&1 | grep "lima-vm-debug" || true
+  echo
+
   echo "===== RECENT KERNEL LOG ====="
   dmesg 2>&1 | tail -n 120 || true
   echo
