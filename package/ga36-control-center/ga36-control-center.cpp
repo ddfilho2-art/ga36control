@@ -254,7 +254,8 @@ std::string lastBenchmarkResults() {
     while(std::getline(f,line)){previous=last;last=line;}
     return previous.empty()?last:previous+"\n"+last;
 }
-bool gpuLabPage() {\n    bool started=false;
+bool gpuLabPage() {
+    bool started=false;
     value("BENCHMARK GLES", "Executa um processo separado com contexto OpenGL ES 2.0 real. O monitor fecha antes do teste para liberar a tela e evitar contaminar a medicao.");
     value("RENDERIZADOR ATUAL DO SISTEMA",gpuDriver());
     value("DRIVER ARM MALI r6p2", "O teste automatico nao troca modulos. Para testar o driver ARM, a execucao deve ser iniciada pelo wrapper glos-gpu do pacote goodluckOS-mali-driver, que faz a troca e a restauracao de forma isolada.");
@@ -275,6 +276,7 @@ bool gpuLabPage() {\n    bool started=false;
     ImGui::BeginChild("gpu_results",ImVec2(0,120),true);
     ImGui::TextWrapped("%s",results.empty()?"Nenhum benchmark executado ainda.":results.c_str());
     ImGui::EndChild();
+    return started;
 }
 void powerPage(const Battery& b,const std::vector<Temp>& t) {
     if(!b.found)value("BATERIA","Nenhuma fonte Battery exposta em /sys/class/power_supply");
