@@ -252,11 +252,11 @@ std::string lastBenchmarkResults() {
 }
 bool gpuLabPage(std::string& requestedLevel,std::string& requestedSeconds) {
     bool started=false;
-    value("BENCHMARK GLES", "Executa um processo separado com contexto OpenGL ES 2.0 real. O monitor fecha antes do teste para liberar a tela e evitar contaminar a medicao.");
+    value("BENCHMARK GLES", "Executa o benchmark GLES em seu proprio executavel. O Control Center fecha e libera SDL/DRM antes de iniciar o teste, evitando disputa pelo controlador de tela.");
     value("RENDERIZADOR ATUAL DO SISTEMA",gpuDriver());
     value("DRIVER ARM MALI r6p2", "O teste automatico nao troca modulos. Para testar o driver ARM, a execucao deve ser iniciada pelo wrapper glos-gpu do pacote goodluckOS-mali-driver, que faz a troca e a restauracao de forma isolada.");
     ImGui::Separator();
-    ImGui::TextWrapped("Escolha um nivel. O Control Center sera fechado e o benchmark abrira sua propria janela. Ao terminar, o resultado sera gravado em gpu-results.jsonl. Reabra o Control Center para consultar o historico.");
+    ImGui::TextWrapped("Escolha um nivel. O Control Center sera fechado por completo; depois que SDL/DRM forem liberados, o executavel de benchmark abrira sua propria janela. Ao terminar, o resultado sera gravado em gpu-results.jsonl. Reabra o Control Center para consultar o historico.");
     if(ImGui::Button("Executar basico - 15 s",ImVec2(-1,36))) {
         started=requestGpuBenchmark("basic","15",requestedLevel,requestedSeconds);
     }
