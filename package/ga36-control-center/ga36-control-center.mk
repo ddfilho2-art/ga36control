@@ -17,7 +17,7 @@ define GA36_CONTROL_CENTER_BUILD_CMDS
 	$(TARGET_CXX) $(TARGET_CXXFLAGS) -std=c++11 \
 		-I$(STAGING_DIR)/usr/include/SDL2 \
 		-o $(@D)/ga36-gpu-benchmark $(@D)/gpu-benchmark.cpp \
-		$(TARGET_LDFLAGS) -lSDL2 -lGLESv2
+		$(TARGET_LDFLAGS) -lSDL2 -lGLESv2 -lEGL
 endef
 
 define GA36_CONTROL_CENTER_INSTALL_TARGET_CMDS
