@@ -51,8 +51,10 @@ jobs:
             */*) ;;
             *) echo "Invalid GoodLuckOS repository: $GLOS_REPO" >&2; exit 2 ;;
           esac
-          git clone --filter=blob:none "https://github.com/$GLOS_REPO.git" "$RUNNER_TEMP/goodluckOS"
-          git -C "$RUNNER_TEMP/goodluckOS" checkout --detach "$GLOS_REF"
+          git clone --filter=blob:none --no-checkout "https://github.com/$GLOS_REPO.git" "$RUNNER_TEMP/goodluckOS"
+          git -C "$RUNNER_TEMP/goodluckOS" fetch --no-tags origin "$GLOS_REF"
+          git -C "$RUNNER_TEMP/goodluckOS" reset --hard FETCH_HEAD
+          git -C "$RUNNER_TEMP/goodluckOS" rev-parse --verify HEAD
           echo "GOODLUCKOS_REPO=$GLOS_REPO" >> "$GITHUB_ENV"
           echo "GOODLUCKOS_REF=$GLOS_REF" >> "$GITHUB_ENV"
           echo "GOODLUCKOS_SHA=$(git -C "$RUNNER_TEMP/goodluckOS" rev-parse HEAD)" >> "$GITHUB_ENV"
