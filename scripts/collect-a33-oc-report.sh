@@ -1,0 +1,81 @@
+#!/bin/sh
+# Read-only diagnostic collector for the Allwinner A33 / GA36-MB.
+# It does not write sysfs, change CPUFreq, alter voltage, or touch boot files.
+set -u
+
+STAMP="$(date +%Y%m%d-%H%M%S 2>/dev/null || echo unknown-time)"
+OUT="${1:-a33-oc-report-${STAMP}.txt}"
+
+{
+    echo "A33 PERFORMANCE MANAGER - READ-ONLY DIAGNOSTIC"
+    echo "Generated: $STAMP"
+    echo
+    echo "=== KERNEL / ARCHITECTURE ==="
+    uname -a 2>&1
+    echo
+    echo "=== CPUINFO ==="
+    cat /proc/cpuinfo 2>&1
+    echo
+    echo "=== CPUFREQ POLICIES ==="
+    for policy in /sys/devices/system/cpu/cpufreq/policy*; do
+        [ -d "$policy" ] || continue
+        echo "-- $policy"
+        for item in scaling_driver affected_cpus related_cpus scaling_governor scaling_available_governors scaling_cur_freq cpuinfo_cur_freq scaling_min_freq scaling_max_freq cpuinfo_min_freq cpuinfo_max_freq scaling_available_frequencies stats/time_in_state; do
+            [ -r "$policy/$item" ] || continue
+            echo "[$item]"
+            cat "$policy/$item" 2>&1
+        done
+    done
+    echo
+    echo "=== CPU0 FALLBACK CPUFREQ ==="
+    for item in /sys/devices/system/cpu/cpu0/cpufreq/*; do
+        [ -f "$item" ] && [ -r "$item" ] || continue
+        case "$item" in
+            *scaling_*|*cpuinfo_*|*stats/time_in_state)
+                echo "[$item]"
+                cat "$item" 2>&1
+                ;;
+        esac
+    done
+    echo
+    echo "=== THERMAL ZONES ==="
+    for zone in /sys/class/thermal/thermal_zone*; do
+        [ -d "$zone" ] || continue
+        echo "-- $zone"
+        for item in type temp mode policy; do
+            [ -r "$zone/$item" ] || continue
+            echo "[$item]"
+            cat "$zone/$item" 2>&1
+        done
+    done
+    echo
+    echo "=== REGULATORS (IF EXPOSED) ==="
+    for regulator in /sys/class/regulator/regulator*; do
+        [ -d "$regulator" ] || continue
+        echo "-- $regulator"
+        for item in name regulator_name min_microvolt max_microvolt microvolts state status; do
+            [ -r "$regulator/$item" ] || continue
+            echo "[$item]"
+            cat "$regulator/$item" 2>&1
+        done
+    done
+    echo
+    echo "=== DEVICE TREE MODEL / COMPATIBLE ==="
+    for item in /sys/firmware/devicetree/base/model /sys/firmware/devicetree/base/compatible; do
+        [ -r "$item" ] || continue
+        echo "[$item]"
+        tr '\000' '\n' < "$item" 2>/dev/null
+    done
+    echo
+    echo "=== RELEVANT KERNEL MESSAGES (READ-ONLY) ==="
+    if command -v dmesg >/dev/null 2>&1; then
+        dmesg 2>&1 | grep -iE 'cpufreq|opp|thermal|regulator|sun8i|a33|ccu|cpu.*clock' || true
+    else
+        echo "dmesg unavailable"
+    fi
+    echo
+    echo "=== END OF REPORT ==="
+} > "$OUT" 2>&1
+
+echo "Relatorio salvo em: $OUT"
+echo "Este script apenas le /proc e /sys; nao altera frequencia, tensao ou boot."
