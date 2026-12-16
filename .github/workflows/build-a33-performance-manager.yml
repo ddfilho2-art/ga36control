@@ -1,0 +1,140 @@
+name: Build A33 Performance Manager
+
+on:
+  push:
+    branches:
+      - main
+      - project/a33-performance-manager
+    paths:
+      - '.github/workflows/build-a33-performance-manager.yml'
+      - 'package/a33-performance-manager/**'
+      - 'home/.local/share/a33-performance-manager/**'
+      - 'home/.local/share/applications/a33-performance-manager.puppy'
+      - 'scripts/collect-a33-oc-report.sh'
+  workflow_dispatch:
+    inputs:
+      goodluckos_ref:
+        description: "GoodLuckOS upstream branch, tag or commit"
+        required: true
+        default: "main"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: a33-performance-manager-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-armhf:
+    name: Build ARMv7 hard-float package with GoodLuckOS Buildroot
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - name: Check out A33PM project
+        uses: actions/checkout@v4
+
+      - name: Check out GoodLuckOS upstream
+        env:
+          GLOS_REF: ${{ inputs.goodluckos_ref || 'main' }}
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none https://github.com/CodeZombie/goodluckOS.git "$RUNNER_TEMP/goodluckOS"
+          git -C "$RUNNER_TEMP/goodluckOS" checkout --detach "$GLOS_REF"
+          echo "GOODLUCKOS_SHA=$(git -C "$RUNNER_TEMP/goodluckOS" rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "Building against GoodLuckOS commit $(git -C "$RUNNER_TEMP/goodluckOS" rev-parse --short HEAD)"
+
+      - name: Register A33PM as a temporary Buildroot external package
+        run: |
+          set -euo pipefail
+          GLOS="$RUNNER_TEMP/goodluckOS"
+          mkdir -p "$GLOS/rootfs/package/a33-performance-manager"
+          cp -a package/a33-performance-manager/. "$GLOS/rootfs/package/a33-performance-manager/"
+          printf '\nsource "../package/a33-performance-manager/Config.in"\n' >> "$GLOS/rootfs/package/Config.in"
+          printf '\nBR2_PACKAGE_A33_PERFORMANCE_MANAGER=y\n' >> "$GLOS/rootfs/configs/goodluck_defconfig"
+
+      - name: Build GoodLuckOS Buildroot container
+        run: docker build --pull -t a33pm-goodluck-builder "$RUNNER_TEMP/goodluckOS/rootfs"
+
+      - name: Compile A33PM for ARMv7
+        run: |
+          set -euo pipefail
+          GLOS="$RUNNER_TEMP/goodluckOS"
+          mkdir -p "$RUNNER_TEMP/a33pm-out" "$RUNNER_TEMP/a33pm-dl"
+          docker run --rm \
+            -v "$GLOS/rootfs/scripts:/src/scripts:ro" \
+            -v "$GLOS/rootfs/board:/src/board:ro" \
+            -v "$GLOS/rootfs/configs:/src/configs:ro" \
+            -v "$GLOS/rootfs/package:/src/package:ro" \
+            -v "$RUNNER_TEMP/a33pm-out:/src/out" \
+            -v "$RUNNER_TEMP/a33pm-dl:/src/dl" \
+            a33pm-goodluck-builder bash -lc '
+              set -euo pipefail
+              make -C /src/buildroot O=/src/out BR2_EXTERNAL=/src BR2_DL_DIR=/src/dl goodluck_defconfig
+              grep -q "^BR2_PACKAGE_A33_PERFORMANCE_MANAGER=y$" /src/out/.config
+              make -C /src/buildroot O=/src/out BR2_EXTERNAL=/src BR2_DL_DIR=/src/dl a33-performance-manager
+              test -x /src/out/target/usr/bin/a33-performance-manager
+              test -f /src/out/target/usr/lib/libimgui.so
+            '
+
+      - name: Assemble HOME overlay and inspect binary
+        run: |
+          set -euo pipefail
+          APPDIR="dist/A33-Performance-Manager-HOME/.local/share/a33-performance-manager"
+          mkdir -p "$APPDIR/lib" dist/A33-Performance-Manager-HOME/.local/share/applications
+          install -m 0755 "$RUNNER_TEMP/a33pm-out/target/usr/bin/a33-performance-manager" "$APPDIR/a33-performance-manager"
+          install -m 0644 "$RUNNER_TEMP/a33pm-out/target/usr/lib/libimgui.so" "$APPDIR/lib/libimgui.so"
+          install -m 0755 home/.local/share/a33-performance-manager/launch.sh "$APPDIR/launch.sh"
+          install -m 0755 scripts/collect-a33-oc-report.sh "$APPDIR/collect-a33-oc-report.sh"
+          install -m 0644 home/.local/share/applications/a33-performance-manager.puppy dist/A33-Performance-Manager-HOME/.local/share/applications/
+          file "$APPDIR/a33-performance-manager" | tee dist/ELF-file.txt
+          readelf -h "$APPDIR/a33-performance-manager" | tee dist/ELF-header.txt
+          readelf -d "$APPDIR/a33-performance-manager" | tee dist/ELF-dependencies.txt
+          grep -qi 'ARM' dist/ELF-file.txt
+          cat > dist/A33-Performance-Manager-HOME/LEIA-ME.txt <<'TXT'
+          A33 PERFORMANCE MANAGER - INSTALACAO
+
+          1. Use somente o microSD experimental. Preserve o cartao Panel 1 funcional.
+          2. Abra a particao HOME e faca uma copia da pasta .local existente.
+          3. Copie a pasta .local deste pacote para a raiz de HOME, mesclando pastas.
+          4. Nao apague nem substitua toda a pasta .local existente.
+          5. Ejete o cartao com seguranca e inicie o console.
+          6. No Puppy, abra System > A33 Performance Manager.
+
+          Esta versao e somente de leitura. Nao altera frequencias, governor,
+          tensao, kernel, Device Tree ou configuracoes de boot.
+
+          Coletor adicional:
+          .local/share/a33-performance-manager/collect-a33-oc-report.sh
+          Execute-o a partir de um terminal para gerar um relatorio em texto.
+          TXT
+          (
+            cd dist
+            zip -qr A33-Performance-Manager-HOME.zip A33-Performance-Manager-HOME
+          )
+          sha256sum dist/A33-Performance-Manager-HOME.zip > dist/SHA256SUMS.txt
+
+      - name: Record build provenance
+        run: |
+          {
+            echo "Project repository: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+            echo "Project commit: $GITHUB_SHA"
+            echo "GoodLuckOS repository: https://github.com/CodeZombie/goodluckOS"
+            echo "GoodLuckOS commit: $GOODLUCKOS_SHA"
+            echo "Workflow run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > dist/BUILD-INFO.txt
+
+      - name: Upload verified build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: A33-Performance-Manager-HOME
+          path: |
+            dist/A33-Performance-Manager-HOME.zip
+            dist/ELF-file.txt
+            dist/ELF-header.txt
+            dist/ELF-dependencies.txt
+            dist/BUILD-INFO.txt
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
