@@ -52,3 +52,24 @@ Referência descritiva: [CPUFSB — Softpedia](https://www.softpedia.com/get/Twe
 - 1.500 MHz permanece hipótese de pesquisa, não meta aprovada.
 - PLL de 2,6 GHz e absolute maximum de 1,5 V não são metas de overclock.
 - Qualquer OPP novo deve ser tratado como alteração separada de kernel/Device Tree e testado somente no cartão experimental, após a identificação da alimentação e da termalidade.
+
+
+## 3A. SDK Allwinner original — níveis acima de 1.200 MHz
+
+O repositório `realthunder/a33_lichee_tools` declara no README que contém ferramentas do SDK Allwinner A33. Em `pack/chips/sun8iw5p1/configs/y3/sys_config.fex`, a tabela DVFS documenta:
+
+- `max_freq = 1200000000` (1.200 MHz), máximo normal configurado;
+- `extremity_freq = 1344000000` (1.344 MHz), frequência extrema para benchmark/demo, com comentário `1344MHz@1460mV with radiator`;
+- `LV1_freq = 1536000000` (1.536 MHz) e `LV1_volt = 1500` (1,50 V);
+- `LV2_freq = 1344000000` (1.344 MHz) e `LV2_volt = 1460` (1,46 V);
+- `LV3_freq = 1200000000` (1.200 MHz) e `LV3_volt = 1320` (1,32 V).
+
+Fonte: https://github.com/realthunder/a33_lichee_tools/blob/master/pack/chips/sun8iw5p1/configs/y3/sys_config.fex
+
+**Interpretação:** esta é a melhor evidência localizada de que o SDK/BSP Allwinner continha níveis DVFS acima de 1.200 MHz. Porém, o próprio FEX mantém `max_freq` em 1.200 MHz e reserva 1.344 MHz a benchmark/demo com radiador. O nível de 1.536 MHz exige 1,50 V, que coincide com o limite absoluto do datasheet; 1,46 V para 1.344 MHz excede a faixa recomendada de até 1,4 V. Esses níveis não serão habilitados no A33PM para operação normal e não são recomendações para a GA36-MB.
+
+## 3B. Discussão Linux sobre OPP 1.104/1.200 MHz e regulador
+
+Uma discussão do kernel Linux de 2017 descreve OPPs de 1.104 e 1.200 MHz a 1,32 V para a placa Sinlinx SinA33. Ela menciona `cpu-supply` associado ao regulador e ajuste de tensão pelo CPUFreq. Também explica que pontos que exigem overvolting foram movidos para DTS específico da placa.
+
+Fonte: https://linux-sunxi.narkive.com/bk9naynl/patch-v4-0-8-add-thermal-throttling-to-allwinner-a33-soc
