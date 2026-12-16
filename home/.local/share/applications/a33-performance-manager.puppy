@@ -1,0 +1,7 @@
+[ENTRY]
+CATEGORY=System
+NAME=A33 Performance Manager
+DESCRIPTION=Monitor CPU frequency policy and thermal status (read-only)
+COMMAND=sh /home/player/.local/share/a33-performance-manager/launch.sh
+ICON=/usr/share/icons/system-settings.png
+TERMINAL=0
