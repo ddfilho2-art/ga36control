@@ -1,7 +1,7 @@
 # Plano de voo — A33 Performance Manager
 
 **Última atualização:** 16/12/2026  
-**Estado:** Fase 0 concluída; Fase 1 em implementação.  
+**Estado:** scaffold publicado; primeira compilação CI em andamento.  
 **Branch:** `project/a33-performance-manager`  
 **Repositório de trabalho:** https://github.com/ddfilho2-art/ga36control/tree/project/a33-performance-manager  
 **Plano completo:** Biblioteca do ChatGPT, `PLANO_A33_PERFORMANCE_MANAGER.md`.
@@ -17,7 +17,13 @@
 - Branch isolada criada no repositório ga36control; main permanece intacta.
 - Limitação da integração: não há ação de criar repositório GitHub novo. O projeto será mantido em diretório e pacote independentes nesta branch; migração para repo próprio poderá ocorrer depois.
 
+### Atualização — scaffold e workflow CI
+- Criados README, plano espelhado, pesquisa técnica, pacote Buildroot independente, painel C++/SDL2/ImGui somente leitura, lançador Puppy e script de coleta read-only.
+- Criado workflow `.github/workflows/build-a33-performance-manager.yml`, com compilação ARMv7, inspeção ELF, overlay HOME, proveniência e SHA-256.
+- Run #1: https://github.com/ddfilho2-art/ga36control/actions/runs/49934818870 — checkout do projeto, checkout GoodLuckOS upstream e registro do pacote concluídos; construção do contêiner Buildroot em execução na última consulta. Build ainda não aprovado.
+- `main` não foi alterada. A branch dedicada permanece o ambiente isolado.
+
 ### Próxima movimentação
-1. Finalizar pacote Buildroot, aplicação de diagnóstico, script read-only e workflow CI.
-2. Validar compilação ARMv7 e artefato HOME.
+1. Acompanhar run #1 e corrigir os erros identificados nos logs.
+2. Confirmar binário ARMv7, dependências e pacote HOME.
 3. Só então solicitar coleta no microSD experimental de 256 GB.
