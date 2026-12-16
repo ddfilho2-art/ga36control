@@ -1,0 +1,389 @@
+#include <SDL2/SDL.h>
+#include "imgui.h"
+#include "imgui_impl_sdl2.h"
+#include "imgui_impl_sdlrenderer2.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <dirent.h>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <sys/utsname.h>
+#include <unistd.h>
+#include <vector>
+
+namespace {
+
+std::string trim(const std::string& s) {
+    const std::string::size_type first = s.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return "";
+    return s.substr(first, s.find_last_not_of(" \t\r\n") - first + 1);
+}
+
+std::string readText(const std::string& path) {
+    std::ifstream file(path.c_str());
+    if (!file) return "";
+    std::ostringstream out;
+    out << file.rdbuf();
+    return trim(out.str());
+}
+
+bool readInteger(const std::string& path, long long& value) {
+    const std::string text = readText(path);
+    if (text.empty()) return false;
+    char* end = NULL;
+    const long long parsed = std::strtoll(text.c_str(), &end, 10);
+    if (end == text.c_str()) return false;
+    value = parsed;
+    return true;
+}
+
+std::string cpuField(const std::string& key) {
+    std::ifstream file("/proc/cpuinfo");
+    std::string line;
+    while (std::getline(file, line)) {
+        const std::string::size_type split = line.find(':');
+        if (split != std::string::npos && trim(line.substr(0, split)) == key)
+            return trim(line.substr(split + 1));
+    }
+    return "";
+}
+
+int cpuCount() {
+    std::ifstream file("/proc/cpuinfo");
+    std::string line;
+    int count = 0;
+    while (std::getline(file, line)) {
+        if (line.find("processor") == 0 && line.find(':') != std::string::npos)
+            ++count;
+    }
+    return count;
+}
+
+std::string firstPolicyPath() {
+    const char* root = "/sys/devices/system/cpu/cpufreq";
+    DIR* dir = opendir(root);
+    if (dir) {
+        std::vector<std::string> entries;
+        struct dirent* entry = NULL;
+        while ((entry = readdir(dir)) != NULL) {
+            if (std::strncmp(entry->d_name, "policy", 6) == 0)
+                entries.push_back(entry->d_name);
+        }
+        closedir(dir);
+        std::sort(entries.begin(), entries.end());
+        if (!entries.empty()) return std::string(root) + "/" + entries[0];
+    }
+    const std::string fallback = "/sys/devices/system/cpu/cpu0/cpufreq";
+    return access(fallback.c_str(), R_OK) == 0 ? fallback : "";
+}
+
+std::string policyValue(const std::string& name) {
+    const std::string base = firstPolicyPath();
+    return base.empty() ? "" : readText(base + "/" + name);
+}
+
+std::string formatMHz(const std::string& path) {
+    long long khz = 0;
+    if (!readInteger(path, khz) || khz <= 0) return "Nao informado";
+    char buffer[48];
+    std::snprintf(buffer, sizeof(buffer), "%.0f MHz", khz / 1000.0);
+    return buffer;
+}
+
+std::string frequencyList() {
+    std::string raw = policyValue("scaling_available_frequencies");
+    if (raw.empty()) return "Kernel nao expoe scaling_available_frequencies";
+    std::istringstream input(raw);
+    std::ostringstream output;
+    long long khz = 0;
+    bool first = true;
+    while (input >> khz) {
+        if (!first) output << "  |  ";
+        output << (khz / 1000) << " MHz";
+        first = false;
+    }
+    return first ? raw : output.str();
+}
+
+struct TickSample {
+    unsigned long long total;
+    unsigned long long idle;
+    TickSample() : total(0), idle(0) {}
+};
+
+TickSample readCpuTicks() {
+    TickSample sample;
+    std::ifstream file("/proc/stat");
+    std::string label;
+    unsigned long long user = 0, nice = 0, system = 0, idle = 0;
+    unsigned long long iowait = 0, irq = 0, softirq = 0, steal = 0;
+    if (file >> label >> user >> nice >> system >> idle >> iowait
+             >> irq >> softirq >> steal && label == "cpu") {
+        sample.idle = idle + iowait;
+        sample.total = user + nice + system + idle + iowait + irq + softirq + steal;
+    }
+    return sample;
+}
+
+class CpuUsage {
+public:
+    CpuUsage() : previous(readCpuTicks()), percent(0.0f) {}
+    void update() {
+        const TickSample current = readCpuTicks();
+        if (current.total > previous.total) {
+            const unsigned long long total = current.total - previous.total;
+            const unsigned long long idle = current.idle >= previous.idle
+                ? current.idle - previous.idle : 0;
+            if (total > 0) {
+                const float busy = 100.0f * (float)(total - std::min(total, idle)) / (float)total;
+                percent = std::max(0.0f, std::min(100.0f, busy));
+            }
+        }
+        previous = current;
+    }
+    float value() const { return percent; }
+private:
+    TickSample previous;
+    float percent;
+};
+
+struct ThermalZone {
+    std::string name;
+    double celsius;
+};
+
+std::vector<ThermalZone> readThermalZones() {
+    std::vector<ThermalZone> zones;
+    DIR* dir = opendir("/sys/class/thermal");
+    if (!dir) return zones;
+    struct dirent* entry = NULL;
+    while ((entry = readdir(dir)) != NULL) {
+        if (std::strncmp(entry->d_name, "thermal_zone", 12) != 0) continue;
+        const std::string base = std::string("/sys/class/thermal/") + entry->d_name;
+        long long raw = 0;
+        if (!readInteger(base + "/temp", raw)) continue;
+        ThermalZone zone;
+        zone.name = readText(base + "/type");
+        if (zone.name.empty()) zone.name = entry->d_name;
+        zone.celsius = (raw > 1000 || raw < -1000) ? raw / 1000.0 : (double)raw;
+        zones.push_back(zone);
+    }
+    closedir(dir);
+    return zones;
+}
+
+std::string osName() {
+    const std::string pretty = readText("/etc/os-release");
+    std::istringstream lines(pretty);
+    std::string line;
+    while (std::getline(lines, line)) {
+        if (line.find("PRETTY_NAME=") == 0) return trim(line.substr(12));
+    }
+    return "Linux embarcado";
+}
+
+void field(const char* label, const std::string& value) {
+    ImGui::TextDisabled("%s", label);
+    ImGui::TextWrapped("%s", value.empty() ? "Nao informado pelo kernel" : value.c_str());
+    ImGui::Spacing();
+}
+
+void frequencyPage() {
+    const std::string base = firstPolicyPath();
+    field("POLITICA CPUFREQ", base.empty() ? "CPUFreq nao exposto pelo kernel" : base);
+    field("DRIVER CPUFREQ", policyValue("scaling_driver"));
+    field("GOVERNADOR ATUAL", policyValue("scaling_governor"));
+    field("GOVERNADORES DISPONIVEIS", policyValue("scaling_available_governors"));
+    field("FREQUENCIA ATUAL (CPU0/POLICY)", base.empty() ? "" : formatMHz(base + "/scaling_cur_freq"));
+    field("FREQUENCIA REPORTADA PELO HARDWARE", base.empty() ? "" : formatMHz(base + "/cpuinfo_cur_freq"));
+    field("LIMITE MINIMO DA POLITICA", base.empty() ? "" : formatMHz(base + "/scaling_min_freq"));
+    field("LIMITE MAXIMO DA POLITICA", base.empty() ? "" : formatMHz(base + "/scaling_max_freq"));
+    field("MAXIMO DO HARDWARE/KERNEL", base.empty() ? "" : formatMHz(base + "/cpuinfo_max_freq"));
+    field("FREQUENCIAS ANUNCIADAS", frequencyList());
+    ImGui::Separator();
+    ImGui::TextWrapped("MODO SOMENTE LEITURA: esta versao nao escreve em sysfs, nao troca governador e nao modifica limites.");
+}
+
+void thermalPage(const std::vector<ThermalZone>& zones) {
+    if (zones.empty()) {
+        field("SENSORES", "O kernel nao expos sensores em /sys/class/thermal/thermal_zone*.");
+        return;
+    }
+    for (size_t i = 0; i < zones.size(); ++i) {
+        char value[64];
+        std::snprintf(value, sizeof(value), "%.1f C", zones[i].celsius);
+        field(zones[i].name.c_str(), value);
+    }
+    ImGui::Separator();
+    ImGui::TextWrapped("A identificacao do sensor deve ser confirmada antes de definir limites de parada para testes de carga.");
+}
+
+void cpuPage(const CpuUsage& usage) {
+    char percent[32];
+    std::snprintf(percent, sizeof(percent), "%.1f %%", usage.value());
+    field("IDENTIFICACAO DO HARDWARE", cpuField("Hardware"));
+    field("PROCESSADOR", cpuField("Processor"));
+    field("IMPLEMENTER / PART", cpuField("CPU implementer") + " / " + cpuField("CPU part"));
+    field("NUCLEOS LOGICOS", std::to_string(cpuCount()));
+    field("UTILIZACAO AGREGADA", percent);
+    field("ARQUITETURA", cpuField("CPU architecture"));
+}
+
+void systemPage() {
+    struct utsname info;
+    if (uname(&info) == 0) {
+        field("KERNEL", std::string(info.sysname) + " " + info.release);
+        field("ARQUITETURA DO SISTEMA", info.machine);
+    }
+    field("DISTRIBUICAO", osName());
+    field("DEVICE TREE MODEL", readText("/sys/firmware/devicetree/base/model"));
+    field("DEVICE TREE COMPATIBLE", readText("/sys/firmware/devicetree/base/compatible"));
+    field("BOOT / KERNEL CMDLINE", readText("/proc/cmdline"));
+}
+
+void style() {
+    ImGui::StyleColorsDark();
+    ImGuiStyle& s = ImGui::GetStyle();
+    s.WindowRounding = 0.0f;
+    s.FrameRounding = 5.0f;
+    s.ChildRounding = 5.0f;
+    s.WindowPadding = ImVec2(11, 9);
+    s.ItemSpacing = ImVec2(7, 5);
+    s.FramePadding = ImVec2(7, 4);
+}
+
+} // namespace
+
+int main(int, char**) {
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) return 1;
+
+    SDL_Window* window = SDL_CreateWindow(
+        "A33 Performance Manager", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+        640, 480, SDL_WINDOW_SHOWN | SDL_WINDOW_ALLOW_HIGHDPI);
+    if (!window) {
+        SDL_Quit();
+        return 2;
+    }
+
+    SDL_Renderer* renderer = SDL_CreateRenderer(
+        window, -1, SDL_RENDERER_PRESENTVSYNC | SDL_RENDERER_ACCELERATED);
+    if (!renderer) renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_PRESENTVSYNC);
+    if (!renderer) {
+        SDL_DestroyWindow(window);
+        SDL_Quit();
+        return 3;
+    }
+
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+    style();
+
+    if (!ImGui_ImplSDL2_InitForSDLRenderer(window, renderer) ||
+        !ImGui_ImplSDLRenderer2_Init(renderer)) {
+        ImGui::DestroyContext();
+        SDL_DestroyRenderer(renderer);
+        SDL_DestroyWindow(window);
+        SDL_Quit();
+        return 4;
+    }
+
+    CpuUsage cpu;
+    std::vector<ThermalZone> zones = readThermalZones();
+    Uint32 lastRefresh = 0;
+    bool running = true;
+
+    while (running) {
+        SDL_Event event;
+        while (SDL_PollEvent(&event)) {
+            ImGui_ImplSDL2_ProcessEvent(&event);
+            if (event.type == SDL_QUIT) running = false;
+            if (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE)
+                running = false;
+        }
+
+        const Uint32 now = SDL_GetTicks();
+        if (now - lastRefresh >= 1000) {
+            cpu.update();
+            zones = readThermalZones();
+            lastRefresh = now;
+        }
+
+        ImGui_ImplSDLRenderer2_NewFrame();
+        ImGui_ImplSDL2_NewFrame();
+        ImGui::NewFrame();
+
+        ImGui::SetNextWindowPos(ImVec2(0, 0), ImGuiCond_Always);
+        ImGui::SetNextWindowSize(io.DisplaySize, ImGuiCond_Always);
+        const ImGuiWindowFlags flags =
+            ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+            ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus;
+
+        ImGui::Begin("A33 Performance Manager", NULL, flags);
+        ImGui::Text("A33 PERFORMANCE MANAGER");
+        ImGui::SameLine();
+        ImGui::TextDisabled("| DIAGNOSTICO CPU");
+        ImGui::Separator();
+        ImGui::TextWrapped("Estado: monitoramento somente leitura. Nenhuma configuracao sera alterada.");
+        ImGui::Separator();
+
+        if (ImGui::BeginTabBar("a33pm_tabs", ImGuiTabBarFlags_FittingPolicyScroll)) {
+            if (ImGui::BeginTabItem("Resumo")) {
+                field("CPU", "Allwinner A33 / ARM Cortex-A7 (identificacao detalhada abaixo)");
+                field("FREQUENCIA ATUAL", formatMHz(firstPolicyPath() + "/scaling_cur_freq"));
+                field("GOVERNADOR", policyValue("scaling_governor"));
+                char temp[32];
+                std::string tempValue = zones.empty() ? "Nao informado" : "Ver aba Termica";
+                if (!zones.empty()) {
+                    std::snprintf(temp, sizeof(temp), "%.1f C", zones[0].celsius);
+                    tempValue = temp;
+                }
+                field("TEMPERATURA", tempValue);
+                field("UTILIZACAO CPU", std::to_string((int)cpu.value()) + " %");
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem("CPU")) {
+                cpuPage(cpu);
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem("CPUFreq")) {
+                frequencyPage();
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem("Termica")) {
+                thermalPage(zones);
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem("Sistema")) {
+                systemPage();
+                ImGui::EndTabItem();
+            }
+            ImGui::EndTabBar();
+        }
+
+        ImGui::Separator();
+        ImGui::TextDisabled("A33PM alpha | Sem alteracoes de frequencia, tensao, governor ou Device Tree");
+        ImGui::End();
+
+        ImGui::Render();
+        SDL_SetRenderDrawColor(renderer, 19, 22, 27, 255);
+        SDL_RenderClear(renderer);
+        ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), renderer);
+        SDL_RenderPresent(renderer);
+        SDL_Delay(10);
+    }
+
+    ImGui_ImplSDLRenderer2_Shutdown();
+    ImGui_ImplSDL2_Shutdown();
+    ImGui::DestroyContext();
+    SDL_DestroyRenderer(renderer);
+    SDL_DestroyWindow(window);
+    SDL_Quit();
+    return 0;
+}
