@@ -306,17 +306,21 @@ void gpuPage(const SDL_RendererInfo& ri) {
     }
     if(pending=="1") {
         ImGui::Separator();
-        ImGui::TextWrapped("A selecao mudou. Reinicie para aplicar o perfil escolhido.");
-        if(ImGui::Button("Reiniciar agora",ImVec2(-1,0)))ImGui::OpenPopup("confirm_gpu_reboot");
-        if(ImGui::BeginPopupModal("confirm_gpu_reboot",NULL,ImGuiWindowFlags_AlwaysAutoResize)) {
-            ImGui::TextWrapped("Deseja reiniciar o console agora? Salve o progresso dos jogos antes.");
-            if(ImGui::Button("Cancelar",ImVec2(110,0)))ImGui::CloseCurrentPopup();
-            ImGui::SameLine();
-            if(ImGui::Button("Confirmar reinicio",ImVec2(150,0))) {
-                std::system("doas /sbin/reboot >/dev/null 2>&1");
-                ImGui::CloseCurrentPopup();
+        if(selected=="system-default" || gpuProfileAvailable(status,selected.c_str())) {
+            ImGui::TextWrapped("A selecao mudou. Reinicie para aplicar o perfil escolhido.");
+            if(ImGui::Button("Reiniciar agora",ImVec2(-1,0)))ImGui::OpenPopup("confirm_gpu_reboot");
+            if(ImGui::BeginPopupModal("confirm_gpu_reboot",NULL,ImGuiWindowFlags_AlwaysAutoResize)) {
+                ImGui::TextWrapped("Deseja reiniciar o console agora? Salve o progresso dos jogos antes.");
+                if(ImGui::Button("Cancelar",ImVec2(110,0)))ImGui::CloseCurrentPopup();
+                ImGui::SameLine();
+                if(ImGui::Button("Confirmar reinicio",ImVec2(150,0))) {
+                    std::system("doas /sbin/reboot >/dev/null 2>&1");
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::EndPopup();
             }
-            ImGui::EndPopup();
+        } else {
+            ImGui::TextWrapped("O perfil selecionado ainda nao esta instalado/validado. Instale o overlay correspondente antes de reiniciar para aplicar.");
         }
     }
 }
