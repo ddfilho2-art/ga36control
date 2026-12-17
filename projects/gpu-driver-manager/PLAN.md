@@ -1,6 +1,6 @@
 # GPU Driver Manager — Plano de desenvolvimento
 
-**Estado:** arquitetura inicial definida; implementação ainda não iniciada.
+**Estado:** GDM-001 em andamento; arquitetura inicial definida; implementação ainda não iniciada.
 **Branch:** feature/gpu-driver-manager
 **Base:** project/a33-performance-manager
 **Repositório:** https://github.com/ddfilho2-art/ga36control
@@ -122,9 +122,11 @@ Registrar pelo menos: timestamp, perfil selecionado, perfil ativo, arquitetura/A
 - Usuário aprovou a ideia de selecionar o driver gráfico nas configurações do sistema e reiniciar para aplicar.
 - Opções acordadas: Lima, LLVMpipe, Softpipe e Softpipe+LLVM.
 - Inspeção do repositório ddfilho2-art/ga36control: GA36 Control Center é C++/SDL2/Dear ImGui, compilado ARMv7 pelo Buildroot; página GPU atual é somente leitura.
-- Inspeção de ddfilho2-art/goodluckOS: appctl inicia launcher e aplicativos com su -l -s /bin/sh player -c ... . Existe /etc/profile.d no overlay, mas a leitura de ~/.profile e a propagação de ambiente ainda precisam ser confirmadas.
+- Inspeção de ddfilho2-art/goodluckOS: appctl inicia launcher e aplicativos com su -l -s /bin/sh player -c ... . O rootfs-overlay contém /etc/profile.d/gallium_hud.sh, evidência de que variáveis Gallium são configuradas nessa área; ainda falta confirmar a cadeia de source do /etc/profile e a propagação efetiva para o app iniciado.
+- Inspeção de doas.conf: player já tem permissão nopass para executar /sbin/reboot. Isso evita adicionar regra nova de privilégio para o botão de reinicialização; a chamada ainda deverá ser validada em runtime e precedida de confirmação na GUI.
+- O appctl passa os comandos ao shell de login de player; a integração HOME deve evitar editar appctl e os launchers de emuladores.
 - Criada branch isolada feature/gpu-driver-manager a partir de project/a33-performance-manager; main e o repositório GoodLuckOS não foram alterados.
 - Identificado que o build Mesa 26.2.8 em curso usa LLVM desabilitado; logo, LLVMpipe e Softpipe+LLVM exigem variante de build distinta.
 - Nenhuma alteração em cartão, firmware, kernel ou sistema instalado.
-- Status: arquitetura inicial definida; implementação pendente.
-- Próxima ação: GDM-001 — inventariar login su -l, ambiente dos launchers e caminho seguro de reboot antes de codificar a ativação.
+- Status: GDM-001 parcialmente concluído por inspeção estática. Caminho de reboot autorizado identificado em doas.conf; carregamento de perfil e preflight ainda não validados no dispositivo. Nenhum sistema/cartão alterado.
+- Próxima ação: concluir GDM-001 verificando a cadeia BusyBox su/login e o carregamento de /etc/profile.d; depois implementar CLI/serviço.
