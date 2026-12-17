@@ -9,6 +9,7 @@
 #include <cstring>
 #include <dirent.h>
 #include <fstream>
+#include <ctime>
 #include <sstream>
 #include <string>
 #include <sys/utsname.h>
@@ -245,6 +246,91 @@ void systemPage() {
     field("BOOT / KERNEL CMDLINE", readText("/proc/cmdline"));
 }
 
+
+void reportSection(std::ofstream& out, const std::string& title,
+                   const std::string& path) {
+    out << "\n=== " << title << " ===\n";
+    std::ifstream in(path.c_str(), std::ios::in | std::ios::binary);
+    if (!in) { out << "Nao disponivel: " << path << "\n"; return; }
+    std::string line;
+    while (std::getline(in, line)) {
+        for (size_t i = 0; i < line.size(); ++i)
+            if (line[i] == '\0') line[i] = ' ';
+        out << line << "\n";
+    }
+}
+
+void reportDirectory(std::ofstream& out, const std::string& root,
+                     const std::vector<std::string>& files) {
+    DIR* dir = opendir(root.c_str());
+    if (!dir) {
+        out << "\nNao disponivel: " << root << "\n";
+        return;
+    }
+    struct dirent* entry = NULL;
+    while ((entry = readdir(dir)) != NULL) {
+        if (entry->d_name[0] == '.') continue;
+        const std::string base = root + "/" + entry->d_name;
+        for (size_t i = 0; i < files.size(); ++i) {
+            const std::string path = base + "/" + files[i];
+            if (access(path.c_str(), R_OK) == 0)
+                reportSection(out, path, path);
+        }
+    }
+    closedir(dir);
+}
+
+std::string generateDiagnosticReport() {
+    const char* homeEnv = std::getenv("HOME");
+    std::string directory = (homeEnv && homeEnv[0]) ? homeEnv : "/tmp";
+    if (access(directory.c_str(), W_OK) != 0) directory = "/tmp";
+
+    const std::time_t now = std::time(NULL);
+    struct tm localTime;
+    char stamp[32];
+    if (localtime_r(&now, &localTime))
+        std::strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", &localTime);
+    else
+        std::snprintf(stamp, sizeof(stamp), "sem-data");
+
+    const std::string path = directory + "/a33-oc-report-" + stamp + ".txt";
+    std::ofstream out(path.c_str());
+    if (!out) return "";
+
+    struct utsname info;
+    out << "A33 PERFORMANCE MANAGER - RELATORIO TECNICO\n";
+    out << "Gerado em: " << stamp << "\n";
+    out << "Modo: SOMENTE LEITURA\n";
+    if (uname(&info) == 0)
+        out << "Sistema: " << info.sysname << " " << info.release
+            << " " << info.machine << "\n";
+
+    reportSection(out, "CPUINFO", "/proc/cpuinfo");
+    reportSection(out, "CMDLINE DO KERNEL", "/proc/cmdline");
+    reportSection(out, "MEMORIA", "/proc/meminfo");
+    reportSection(out, "GOVERNADORES E FREQUENCIAS - POLICY", 
+                  "/sys/devices/system/cpu/cpufreq/policy0/scaling_available_frequencies");
+    reportDirectory(out, "/sys/devices/system/cpu/cpufreq", {
+        "scaling_driver", "affected_cpus", "related_cpus", "scaling_governor",
+        "scaling_available_governors", "scaling_cur_freq", "cpuinfo_cur_freq",
+        "scaling_min_freq", "scaling_max_freq", "cpuinfo_min_freq",
+        "cpuinfo_max_freq", "scaling_available_frequencies"
+    });
+    reportDirectory(out, "/sys/class/thermal", {"type", "temp", "mode", "policy"});
+    reportDirectory(out, "/sys/class/regulator", {
+        "name", "regulator_name", "min_microvolt", "max_microvolt",
+        "microvolts", "state", "status"
+    });
+    reportSection(out, "DEVICE TREE MODEL", "/sys/firmware/devicetree/base/model");
+    reportSection(out, "DEVICE TREE COMPATIBLE", "/sys/firmware/devicetree/base/compatible");
+    reportSection(out, "DRM / GPU", "/sys/kernel/debug/dri/0/name");
+    reportSection(out, "DRIVER GPU", "/sys/class/drm/card0/device/uevent");
+    reportSection(out, "VERSAO SDL", "/proc/version");
+    out << "\n=== FIM DO RELATORIO ===\n";
+    out.close();
+    return path;
+}
+
 void style() {
     ImGui::StyleColorsDark();
     ImGuiStyle& s = ImGui::GetStyle();
@@ -297,6 +383,7 @@ int main(int, char**) {
     CpuUsage cpu;
     std::vector<ThermalZone> zones = readThermalZones();
     Uint32 lastRefresh = 0;
+    std::string reportStatus = "Nenhum relatorio gerado nesta sessao.";
     bool running = true;
 
     while (running) {
@@ -358,6 +445,21 @@ int main(int, char**) {
             }
             if (ImGui::BeginTabItem("Termica")) {
                 thermalPage(zones);
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem("Relatorio")) {
+                ImGui::TextWrapped("Gera um arquivo com CPU, CPUFreq, temperatura, reguladores, Device Tree e informacoes do kernel.");
+                ImGui::Spacing();
+                if (ImGui::Button("GERAR RELATORIO TECNICO", ImVec2(-1, 42))) {
+                    const std::string generated = generateDiagnosticReport();
+                    reportStatus = generated.empty()
+                        ? "ERRO: nao foi possivel gravar o relatorio. Verifique o espaco e a permissao da pasta HOME."
+                        : "Relatorio salvo em: " + generated;
+                }
+                ImGui::Separator();
+                ImGui::TextWrapped("%s", reportStatus.c_str());
+                ImGui::Spacing();
+                ImGui::TextWrapped("A coleta e somente de leitura. Nenhuma frequencia, tensao, governor, kernel ou configuracao sera alterada.");
                 ImGui::EndTabItem();
             }
             if (ImGui::BeginTabItem("Sistema")) {
