@@ -15,13 +15,13 @@ mkdir -p "$HOME" \
     "$GA36_GPU_PREFIX/usr/lib/gbm" \
     "$GA36_GPU_PREFIX/usr/lib/dri" \
     "$GA36_GPU_PREFIX/usr/bin"
-: > "$GA36_GPU_PREFIX/usr/lib/libEGL.so.1.0.0"
-: > "$GA36_GPU_PREFIX/usr/lib/libGLESv2.so.2.0.0"
-: > "$GA36_GPU_PREFIX/usr/lib/libgallium-26.2.8.so"
-: > "$GA36_GPU_PREFIX/usr/lib/libgbm.so.1.0.0"
-: > "$GA36_GPU_PREFIX/usr/lib/gbm/dri_gbm.so"
-: > "$GA36_GPU_PREFIX/usr/lib/dri/lima_dri.so"
-: > "$GA36_GPU_PREFIX/usr/lib/dri/swrast_dri.so"
+printf 'fixture\n' > "$GA36_GPU_PREFIX/usr/lib/libEGL.so.1.0.0"
+printf 'fixture\n' > "$GA36_GPU_PREFIX/usr/lib/libGLESv2.so.2.0.0"
+printf 'fixture\n' > "$GA36_GPU_PREFIX/usr/lib/libgallium-26.2.8.so"
+printf 'fixture\n' > "$GA36_GPU_PREFIX/usr/lib/libgbm.so.1.0.0"
+printf 'fixture\n' > "$GA36_GPU_PREFIX/usr/lib/gbm/dri_gbm.so"
+printf 'fixture\n' > "$GA36_GPU_PREFIX/usr/lib/dri/lima_dri.so"
+printf 'fixture\n' > "$GA36_GPU_PREFIX/usr/lib/dri/swrast_dri.so"
 
 cat > "$GA36_GPU_PREFIX/usr/bin/egl-gles-probe" <<'PROBE'
 #!/bin/sh
