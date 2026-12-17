@@ -41,7 +41,6 @@ echo "$status" | grep -qx 'selected=softpipe'
 echo "$status" | grep -qx 'active=softpipe'
 echo "$status" | grep -qx 'pending_reboot=0'
 
-: > "$GA36_GPU_PREFIX/usr/share-feature-marker.tmp"
 mkdir -p "$GA36_GPU_PREFIX/usr/share/goodluckos-gpu/features"
 : > "$GA36_GPU_PREFIX/usr/share/goodluckos-gpu/features/llvmpipe"
 "$MANAGER" select llvmpipe >/dev/null
