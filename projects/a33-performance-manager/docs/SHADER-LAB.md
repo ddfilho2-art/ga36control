@@ -8,7 +8,7 @@ Coletar informações do compilador de shaders do driver Mesa Lima para orientar
 
 A ação da aba Shaders:
 1. Fecha o A33PM e libera DRM/KMS.
-2. Inicia uma execução do glmark2 DRM/GLES2 com `LIMA_DEBUG=gp,pp,shaderdb`.
+2. Inicia uma execução do glmark2 null/GLES2 com EGL surfaceless e `LIMA_DEBUG=gp,pp,shaderdb`.
 3. Grava a saída completa em `$HOME/.local/share/a33-performance-manager/shader-diagnostics/`.
 4. Reabre o A33PM e apresenta o caminho do log.
 
