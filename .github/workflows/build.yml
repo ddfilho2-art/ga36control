@@ -9,6 +9,7 @@ on:
       - 'home/.local/share/applications/**'
       - 'home/.local/share/ga36-control-center/**'
       - 'home/.local/bin/**'
+      - 'tests/**'
   workflow_dispatch:
     inputs:
       goodluckos_ref:
@@ -41,6 +42,8 @@ jobs:
           sh -n home/.local/bin/uninstall-gpu-profile-hook.sh
           sh -n home/.local/share/ga36-control-center/gpu-profile-login.sh
           sh -n home/.local/share/ga36-control-center/launch.sh
+          sh -n tests/test-gpu-profile-manager.sh
+          sh tests/test-gpu-profile-manager.sh home/.local/bin/gpu-profile-manager
 
       - name: Check out GoodLuckOS source
         env:
