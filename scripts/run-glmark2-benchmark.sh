@@ -1,6 +1,5 @@
 #!/bin/sh
-# Three-run, repeatable GLmark2 ES2 benchmark for the GA36-MB A33.
-# Runs outside A33PM so the SDL window releases DRM/KMS before glmark2 starts.
+# Three-run GLES2 benchmark for GA36-MB A33. Runs after A33PM exits so DRM/KMS is free.
 set -u
 LC_ALL=C
 export LC_ALL
@@ -11,11 +10,21 @@ DATA="$APPDIR/glmark/share/glmark2"
 HOME_DIR="${HOME:-/home/player}"
 OUTDIR="$HOME_DIR/.local/share/a33-performance-manager/benchmarks"
 LOCK="$APPDIR/.benchmark-running"
+SCORES=""
 mkdir -p "$OUTDIR" 2>/dev/null || true
 
-if ! mkdir "$LOCK" 2>/dev/null; then
-    echo "Benchmark ja esta em execucao." > "$OUTDIR/benchmark-already-running.txt"
+finish() {
+    [ -n "$SCORES" ] && rm -f "$SCORES"
+    rmdir "$LOCK" 2>/dev/null || true
     "$APPDIR/launch.sh" >/dev/null 2>&1 &
+}
+trap finish EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+if ! mkdir "$LOCK" 2>/dev/null; then
+    echo "Benchmark ja esta em execucao. Nenhuma segunda rodada foi iniciada." > "$OUTDIR/benchmark-already-running.txt"
     exit 0
 fi
 
@@ -31,7 +40,20 @@ esac
 
 SUMMARY="$OUTDIR/glmark2-$STAMP-summary.txt"
 SCORES="$OUTDIR/glmark2-$STAMP-scores.tmp"
+BASELINE="$OUTDIR/glmark2-baseline.txt"
 : > "$SCORES"
+
+snapshot_gpu() {
+    for devfreq in /sys/class/devfreq/*; do
+        [ -d "$devfreq" ] || continue
+        echo "Devfreq: $devfreq"
+        for item in governor cur_freq min_freq max_freq available_frequencies; do
+            [ -r "$devfreq/$item" ] || continue
+            echo "  $item: $(cat "$devfreq/$item" 2>/dev/null)"
+        done
+    done
+}
+
 {
     echo "A33 PERFORMANCE MANAGER - GLMARK2 GLES2 BENCHMARK"
     echo "Identificador: $STAMP"
@@ -39,9 +61,9 @@ SCORES="$OUTDIR/glmark2-$STAMP-scores.tmp"
     echo "Metodo: tres execucoes completas e independentes"
     echo "Resolucao solicitada: 640x480"
     echo "Swap mode: immediate (DRM)"
-    echo "GPU/driver esperado: Mesa Lima (identificacao real registrada pela saida do glmark2)"
+    echo "Baseline: criada automaticamente na primeira execucao com 3/3 rodadas validas"
     echo
-    echo "=== SISTEMA ==="
+    echo "=== SISTEMA ANTES DO TESTE ==="
     uname -a 2>&1
     echo "CPU governor: $(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_governor 2>/dev/null || echo nao-disponivel)"
     echo "CPU freq kHz: $(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_cur_freq 2>/dev/null || echo nao-disponivel)"
@@ -49,6 +71,7 @@ SCORES="$OUTDIR/glmark2-$STAMP-scores.tmp"
         [ -r "$zone/temp" ] || continue
         echo "Temperatura $(cat "$zone/type" 2>/dev/null): $(cat "$zone/temp" 2>/dev/null)"
     done
+    snapshot_gpu
     echo
     echo "=== GLMARK2 ==="
     if [ ! -x "$BIN" ]; then
@@ -69,11 +92,11 @@ SCORES="$OUTDIR/glmark2-$STAMP-scores.tmp"
             RC=$?
             SCORE="$(awk '/Score:/ { value=$NF } END { if (value != "") print value }' "$LOG")"
             echo "Codigo de saida: $RC"
-            if [ -n "$SCORE" ] && awk -v n="$SCORE" 'BEGIN { exit !(n ~ /^[0-9]+([.][0-9]+)?$/) }'; then
+            if [ "$RC" -eq 0 ] && [ -n "$SCORE" ] && awk -v n="$SCORE" 'BEGIN { exit !(n ~ /^[0-9]+([.][0-9]+)?$/) }'; then
                 echo "$SCORE" >> "$SCORES"
                 echo "Pontuacao: $SCORE"
             else
-                echo "Pontuacao: NAO OBTIDA"
+                echo "Pontuacao: NAO VALIDADA"
                 echo "Ultimas linhas do log:"
                 tail -n 18 "$LOG" 2>/dev/null || true
             fi
@@ -101,18 +124,40 @@ SCORES="$OUTDIR/glmark2-$STAMP-scores.tmp"
         }
     ' "$SCORES"
     echo
-    echo "=== TEMPERATURA APOS TESTE ==="
+    echo "=== SISTEMA APOS O TESTE ==="
     for zone in /sys/class/thermal/thermal_zone*; do
         [ -r "$zone/temp" ] || continue
-        echo "$(cat "$zone/type" 2>/dev/null): $(cat "$zone/temp" 2>/dev/null)"
+        echo "Temperatura $(cat "$zone/type" 2>/dev/null): $(cat "$zone/temp" 2>/dev/null)"
     done
+    snapshot_gpu
     echo
     echo "Os logs individuais estao na mesma pasta deste resumo."
     echo "O benchmark nao altera clock, governor, tensao, OPP ou Device Tree."
 } > "$SUMMARY" 2>&1
 
-rm -f "$SCORES"
+if [ "$(wc -l < "$SCORES" 2>/dev/null || echo 0)" -eq 3 ]; then
+    CURRENT_AVG="$(awk '{sum += $1} END {if (NR == 3) printf "%.2f", sum/3}' "$SCORES")"
+    if [ ! -s "$BASELINE" ]; then
+        cp "$SUMMARY" "$BASELINE"
+        {
+            echo
+            echo "=== BASELINE ==="
+            echo "Esta foi a primeira execucao completa e valida; baseline armazenada em: $BASELINE"
+        } >> "$SUMMARY"
+    else
+        BASE_AVG="$(awk -F': ' '/^Media:/ {print $2; exit}' "$BASELINE")"
+        if [ -n "$BASE_AVG" ] && awk -v a="$BASE_AVG" 'BEGIN {exit !(a+0 > 0)}'; then
+            awk -v current="$CURRENT_AVG" -v base="$BASE_AVG" 'BEGIN {
+                delta=((current-base)/base)*100
+                printf "\n=== COMPARACAO COM BASELINE ===\nBaseline: %.2f\nAtual: %.2f\nVariacao: %+.2f%%\n", base, current, delta
+            }' >> "$SUMMARY"
+        else
+            echo "Comparacao com baseline indisponivel: formato anterior nao reconhecido." >> "$SUMMARY"
+        fi
+    fi
+else
+    echo "Baseline nao criada/atualizada: sao necessarias 3/3 execucoes validas." >> "$SUMMARY"
+fi
+
 printf '%s\n' "$SUMMARY" > "$APPDIR/last-benchmark.txt"
-rmdir "$LOCK" 2>/dev/null || true
-"$APPDIR/launch.sh" >/dev/null 2>&1 &
 exit 0
