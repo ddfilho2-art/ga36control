@@ -1,5 +1,5 @@
 #!/bin/sh
-# One-pass Lima GP/PP shader compiler diagnostic; no Mesa settings are persisted.
+# One-pass Lima GP/PP shader diagnostic; no Mesa settings are persisted.
 set -u
 LC_ALL=C
 export LC_ALL
@@ -12,9 +12,17 @@ OUTDIR="$HOME_DIR/.local/share/a33-performance-manager/shader-diagnostics"
 LOCK="$APPDIR/.shader-diagnostic-running"
 mkdir -p "$OUTDIR" 2>/dev/null || true
 
+finish() {
+    rmdir "$LOCK" 2>/dev/null || true
+    "$APPDIR/launch.sh" >/dev/null 2>&1 &
+}
+trap finish EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 if ! mkdir "$LOCK" 2>/dev/null; then
     echo "Diagnostico de shaders ja esta em execucao." > "$OUTDIR/already-running.txt"
-    "$APPDIR/launch.sh" >/dev/null 2>&1 &
     exit 0
 fi
 
@@ -49,6 +57,4 @@ LOG="$OUTDIR/lima-shader-diagnostic-$STAMP.log"
 } > "$LOG" 2>&1
 
 printf '%s\n' "$LOG" > "$APPDIR/last-shader-diagnostic.txt"
-rmdir "$LOCK" 2>/dev/null || true
-"$APPDIR/launch.sh" >/dev/null 2>&1 &
 exit 0
