@@ -69,12 +69,12 @@ OUT="${1:-a33-oc-report-${STAMP}.txt}"
     echo "=== DEVICE TREE GPU / OPP / REGULATOR / CLOCK PROPERTIES (HEX) ==="
     DT_ROOT="/sys/firmware/devicetree/base"
     if [ -d "$DT_ROOT" ] && command -v find >/dev/null 2>&1 && command -v od >/dev/null 2>&1; then
-        find "$DT_ROOT" -type f \\( \
+        find "$DT_ROOT" -type f \( \
             -path '*/gpu*/*' -o -path '*/opp*/*' -o -path '*/regulator*/*' -o \
             -name operating-points-v2 -o -name opp-hz -o -name opp-microvolt -o \
             -name mali-supply -o -name gpu-supply -o -name vdd-supply -o \
             -name clock-names -o -name clocks -o -name assigned-clocks -o \
-            -name assigned-clock-rates \\) -print 2>/dev/null | while IFS= read -r property; do
+            -name assigned-clock-rates \) -print 2>/dev/null | while IFS= read -r property; do
                 echo "-- $property"
                 od -An -v -tx1 -N128 "$property" 2>/dev/null || true
             done
