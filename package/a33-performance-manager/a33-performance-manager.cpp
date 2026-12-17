@@ -437,12 +437,10 @@ std::string generateDiagnosticReport() {
     if (!benchmarkPath.empty())
         reportSection(out, "ULTIMO BENCHMARK - RESUMO", benchmarkPath);
     else
-        out << "\\n=== ULTIMO BENCHMARK ===\\nNenhum benchmark executado.\\n";
+        out << "\n=== ULTIMO BENCHMARK ===\nNenhum benchmark executado.\n";
     const std::string shaderLogPath = readText("/home/player/.local/share/a33-performance-manager/last-shader-diagnostic.txt");
-    if (!shaderLogPath.empty())
-        reportSection(out, "ULTIMO DIAGNOSTICO DE SHADERS - LOG", shaderLogPath);
-    else
-        out << "\\n=== ULTIMO DIAGNOSTICO DE SHADERS ===\\nNenhuma captura executada.\\n";
+    out << "\n=== ULTIMO DIAGNOSTICO DE SHADERS ===\n";
+    out << (shaderLogPath.empty() ? "Nenhuma captura executada." : shaderLogPath) << "\n";
     out << "\n=== FIM DO RELATORIO ===\n";
     out.close();
     return path;
