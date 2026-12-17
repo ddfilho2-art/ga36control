@@ -225,6 +225,40 @@ void memoryPage(const Memory& m) {
     value("SWAP TOTAL / LIVRE",fmtKB(m.swapTotal)+" / "+fmtKB(m.swapFree));
     long long z=0; value("ZRAM CONFIGURADA",readNumber("/sys/block/zram0/disksize",z)&&z>0?fmtBytes((unsigned long long)z):"Dispositivo zram0 nao encontrado");
 }
+std::string gpuManagerStatus() {
+    std::string out;
+    FILE* pipe=popen("/home/player/.local/bin/gpu-profile-manager status 2>/dev/null","r");
+    if(!pipe)return "";
+    char line[256];
+    while(std::fgets(line,sizeof(line),pipe))out+=line;
+    pclose(pipe);
+    return out;
+}
+std::string gpuStatusField(const std::string& status,const std::string& key) {
+    std::istringstream in(status);std::string line;
+    while(std::getline(in,line)) {
+        std::string prefix=key+"=";
+        if(line.compare(0,prefix.size(),prefix)==0)return line.substr(prefix.size());
+    }
+    return "";
+}
+bool gpuProfileAvailable(const std::string& status,const char* id) {
+    return gpuStatusField(status,std::string("available_")+id)=="1";
+}
+std::string gpuProfileLabel(const std::string& id) {
+    if(id=="lima")return "Lima — Mali-400 (GPU)";
+    if(id=="softpipe")return "Softpipe (CPU)";
+    if(id=="softpipe-llvm")return "Softpipe + LLVM (experimental)";
+    if(id=="llvmpipe")return "LLVMpipe (CPU + LLVM JIT)";
+    if(id=="system-default")return "Sistema padrao";
+    return id;
+}
+int gpuSelectProfile(const char* id) {
+    std::string cmd="/home/player/.local/bin/gpu-profile-manager select ";
+    cmd+=id;
+    cmd+=" >/dev/null 2>&1";
+    return std::system(cmd.c_str());
+}
 void gpuPage(const SDL_RendererInfo& ri) {
     value("GPU / DRIVER DRM",gpuDriver());
     value("BACKEND DE VIDEO SDL",SDL_GetCurrentVideoDriver()?SDL_GetCurrentVideoDriver():"Nao identificado");
@@ -235,6 +269,56 @@ void gpuPage(const SDL_RendererInfo& ri) {
     for(size_t i=0;i<maps.size();++i){if(i)libs+="\n";libs+=maps[i];}
     value("BIBLIOTECAS EGL / GLES / DRI MAPEADAS",libs.empty()?"Nenhuma identificada no processo":libs);
     value("OPENGL / EGL", "Versao detalhada ainda nao consultada por contexto EGL independente; nao anunciamos versoes presumidas.");
+
+    ImGui::Separator();
+    ImGui::Text("PERFIL GRAFICO PARA A PROXIMA INICIALIZACAO");
+    static std::string status;
+    static Uint32 refreshed=0;
+    Uint32 tick=SDL_GetTicks();
+    if(status.empty() || tick-refreshed>3000) { status=gpuManagerStatus();refreshed=tick; }
+    if(ImGui::Button("Atualizar status")) { status=gpuManagerStatus();refreshed=SDL_GetTicks(); }
+    if(status.empty()) {
+        ImGui::TextWrapped("Gerenciador de perfis ainda nao instalado. Instale o pacote atualizado do GA36 Control Center.");
+        return;
+    }
+    std::string selected=gpuStatusField(status,"selected");
+    std::string active=gpuStatusField(status,"active");
+    std::string pending=gpuStatusField(status,"pending_reboot");
+    value("DRIVER SELECIONADO",gpuProfileLabel(selected));
+    value("DRIVER ATIVO DETECTADO",gpuProfileLabel(active));
+    if(gpuStatusField(status,"last_error").size())value("ULTIMA FALHA / RECUPERACAO",gpuStatusField(status,"last_error"));
+    ImGui::TextDisabled("Perfis disponiveis nesta instalacao:");
+    const char* ids[]={"lima","softpipe","llvmpipe","softpipe-llvm"};
+    for(size_t i=0;i<4;++i) {
+        const char* id=ids[i];
+        bool available=gpuProfileAvailable(status,id);
+        ImGui::PushID(id);
+        if(available) {
+            std::string label=std::string("Selecionar: ")+gpuProfileLabel(id);
+            if(ImGui::Button(label.c_str(),ImVec2(-1,0))) {
+                gpuSelectProfile(id);
+                status=gpuManagerStatus();refreshed=SDL_GetTicks();
+            }
+        } else {
+            ImGui::TextDisabled("%s — ainda nao instalado/validado",gpuProfileLabel(id).c_str());
+        }
+        ImGui::PopID();
+    }
+    if(pending=="1") {
+        ImGui::Separator();
+        ImGui::TextWrapped("A selecao mudou. Reinicie para aplicar o perfil escolhido.");
+        if(ImGui::Button("Reiniciar agora",ImVec2(-1,0)))ImGui::OpenPopup("confirm_gpu_reboot");
+        if(ImGui::BeginPopupModal("confirm_gpu_reboot",NULL,ImGuiWindowFlags_AlwaysAutoResize)) {
+            ImGui::TextWrapped("Deseja reiniciar o console agora? Salve o progresso dos jogos antes.");
+            if(ImGui::Button("Cancelar",ImVec2(110,0)))ImGui::CloseCurrentPopup();
+            ImGui::SameLine();
+            if(ImGui::Button("Confirmar reinicio",ImVec2(150,0))) {
+                std::system("doas /sbin/reboot >/dev/null 2>&1");
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::EndPopup();
+        }
+    }
 }
 void powerPage(const Battery& b,const std::vector<Temp>& t) {
     if(!b.found)value("BATERIA","Nenhuma fonte Battery exposta em /sys/class/power_supply");
