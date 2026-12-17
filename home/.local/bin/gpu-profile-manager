@@ -3,14 +3,14 @@
 set -eu
 
 HOME_DIR=${HOME:-/home/player}
-BASE="$HOME_DIR/.local/share/ga36-control-center"
+BASE="${GA36_GPU_STATE_DIR:-$HOME_DIR/.local/share/ga36-control-center}"
 STATE="$BASE/gpu-profile.conf"
 REPORT_DIR="$BASE/reports"
 REPORT="$REPORT_DIR/gpu-profile-preflight.log"
-PREFIX=/opt/goodluckos-gpu/current
+PREFIX="${GA36_GPU_PREFIX:-/opt/goodluckos-gpu/current}"
 LIBDIR="$PREFIX/usr/lib"
 PROBE="$PREFIX/usr/bin/egl-gles-probe"
-BOOT_MARKER=/tmp/ga36-gpu-profile-initialized
+BOOT_MARKER="${GA36_GPU_BOOT_MARKER:-/tmp/ga36-gpu-profile-initialized}"
 mkdir -p "$BASE" 2>/dev/null || true
 
 selected=lima
