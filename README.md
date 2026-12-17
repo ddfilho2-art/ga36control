@@ -26,9 +26,9 @@ O registro usa o formato modular `.puppy`, carregado de `/home/player/.local/sha
 
 A aba GPU inclui o seletor de perfis. A seleção é persistida em HOME e aplicada na próxima inicialização por um hook de login BusyBox ash. O hook é instalado automaticamente na primeira abertura do Control Center e pode ser removido com `sh ~/.local/bin/uninstall-gpu-profile-hook.sh`.
 
-Lima e Softpipe só ficam selecionáveis quando o overlay Mesa isolado estiver instalado. LLVMpipe e Softpipe+LLVM aparecem como indisponíveis até existir uma compilação LLVM ARMv7 validada. O gerenciador distingue perfil selecionado de perfil ativo e executa um preflight EGL/GLES na primeira sessão após o reboot, com fallback para o último perfil funcional.
+Lima e Softpipe só ficam selecionáveis quando o overlay Mesa isolado estiver instalado. LLVMpipe e Softpipe+LLVM aparecem como indisponíveis até existir uma compilação LLVM ARMv7 validada. O perfil adicional **Driver padrão do GoodLuckOS** mantém o caminho original e serve como recuperação manual. O gerenciador distingue perfil selecionado do perfil validado no boot, executa um preflight EGL/GLES na primeira sessão após o reboot, grava o relatório em `~/.local/share/ga36-control-center/reports/gpu-profile-preflight.log` e reverte para o último perfil funcional; se Lima também falhar, limpa os overrides e usa o driver original.
 
-O seletor não altera kernel, módulos, firmware, boot, Device Tree, RetroArch global ou bibliotecas em `/usr/lib`. A configuração do usuário fica em HOME; as bibliotecas Mesa do experimento ficam isoladas em `/opt/goodluckos-gpu`.
+O seletor não altera kernel, módulos, firmware, boot, Device Tree, RetroArch global ou bibliotecas em `/usr/lib`. A configuração do usuário fica em HOME; as bibliotecas Mesa do experimento ficam isoladas em `/opt/goodluckos-gpu`. O hook de login pode ser removido com `sh ~/.local/bin/uninstall-gpu-profile-hook.sh`.
 
 A página GPU informa inicialmente o driver DRM, backend/renderizador SDL, aceleração reportada pelo SDL e bibliotecas gráficas mapeadas no processo. A consulta direta de strings OpenGL/EGL e contadores de utilização depende de uma segunda etapa de instrumentação no dispositivo; esta versão não inventa esses valores.
 
