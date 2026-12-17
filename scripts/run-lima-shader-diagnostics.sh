@@ -60,7 +60,7 @@ LOG="$OUTDIR/lima-shader-diagnostic-$STAMP.log"
         LIBGL_DRIVERS_PATH="$APPDIR/glmark/dri" \
             "$BIN" --off-screen --data-path "$DATA" --size 640x480
         echo "Codigo de saida: $?"
-        grep -iE 'GL_VENDOR|GL_RENDERER|GL_VERSION|error|warning' "$LOG" | tail -n 80 || true
+        echo "A saida completa e este arquivo: $LOG"
     fi
 } > "$LOG" 2>&1
 
