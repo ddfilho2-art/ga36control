@@ -430,18 +430,18 @@ void reportDeviceTreeNode(std::ofstream& out, const std::string& path,
         for (std::streamsize i = 0; i < count; ++i)
             out << " " << std::hex << std::setw(2) << std::setfill('0')
                 << static_cast<unsigned int>(bytes[i]);
-        out << std::dec << std::setfill(' ') << "\\n";
+        out << std::dec << std::setfill(' ') << "\n";
         if (count == static_cast<std::streamsize>(sizeof(bytes)))
-            out << "  [truncated at 128 bytes]\\n";
+            out << "  [truncated at 128 bytes]\n";
     }
     closedir(dir);
 }
 
 void reportDeviceTreeGpuProperties(std::ofstream& out) {
-    out << "\\n=== DEVICE TREE GPU / OPP / REGULATOR / CLOCK PROPERTIES (HEX) ===\\n";
+    out << "\n=== DEVICE TREE GPU / OPP / REGULATOR / CLOCK PROPERTIES (HEX) ===\n";
     const std::string root = "/sys/firmware/devicetree/base";
     if (access(root.c_str(), R_OK) != 0) {
-        out << "Device Tree nao acessivel.\\n";
+        out << "Device Tree nao acessivel.\n";
         return;
     }
     reportDeviceTreeNode(out, root, "", 0, false);
