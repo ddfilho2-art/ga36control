@@ -55,6 +55,14 @@ jobs:
           printf '\nsource "../package/a33-performance-manager/Config.in"\n' >> "$GLOS/rootfs/package/Config.in"
           printf '\nBR2_PACKAGE_A33_PERFORMANCE_MANAGER=y\n' >> "$GLOS/rootfs/configs/goodluck_defconfig"
 
+      - name: Validate shell scripts before starting the long build
+        run: |
+          set -euo pipefail
+          for script in scripts/collect-a33-oc-report.sh scripts/run-glmark2-benchmark.sh scripts/run-lima-shader-diagnostics.sh; do
+            echo "Checking $script"
+            sh -n "$script"
+          done
+
       - name: Build GoodLuckOS Buildroot container
         run: docker build --pull -t a33pm-goodluck-builder "$RUNNER_TEMP/goodluckOS/rootfs"
 
