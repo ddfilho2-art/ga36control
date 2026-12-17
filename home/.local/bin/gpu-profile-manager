@@ -45,7 +45,7 @@ write_state() {
 }
 
 overlay_ready() {
-    [ -x "$PROBE" ] && [ -s "$LIBDIR/libgallium-26.2.8.so" ] && [ -d "$LIBDIR/gbm" ]
+    [ -x "$PROBE" ] && [ -s "$LIBDIR/libgallium-26.2.8.so" ] && [ -d "$LIBDIR/gbm" ] && [ -s "$LIBDIR/dri/lima_dri.so" ] && [ -s "$LIBDIR/dri/swrast_dri.so" ]
 }
 
 profile_available() {
@@ -67,6 +67,7 @@ apply_profile_env() {
                 export LD_LIBRARY_PATH="$LIBDIR"
             fi
             export GBM_BACKENDS_PATH="$LIBDIR/gbm"
+            export LIBGL_DRIVERS_PATH="$LIBDIR/dri"
             export MESA_SHADER_CACHE_DIR="$HOME_DIR/.cache/goodluckos-mesa"
             export MESA_SHADER_CACHE_MAX_SIZE=32M
             ;;
@@ -89,7 +90,7 @@ apply_profile_env() {
             ;;
         system-default)
             unset GALLIUM_DRIVER LIBGL_ALWAYS_SOFTWARE SOFTPIPE_USE_LLVM
-            unset GBM_BACKENDS_PATH MESA_SHADER_CACHE_DIR MESA_SHADER_CACHE_MAX_SIZE
+            unset GBM_BACKENDS_PATH LIBGL_DRIVERS_PATH MESA_SHADER_CACHE_DIR MESA_SHADER_CACHE_MAX_SIZE
             ;;
     esac
 }
@@ -126,6 +127,7 @@ emit_env() {
         lima|softpipe|softpipe-llvm|llvmpipe)
             printf 'export LD_LIBRARY_PATH="%s"\n' "$LIBDIR"
             printf 'export GBM_BACKENDS_PATH="%s/gbm"\n' "$LIBDIR"
+            printf 'export LIBGL_DRIVERS_PATH="%s/dri"\n' "$LIBDIR"
             printf 'export MESA_SHADER_CACHE_DIR="%s/.cache/goodluckos-mesa"\n' "$HOME_DIR"
             printf 'export MESA_SHADER_CACHE_MAX_SIZE=32M\n'
             ;;
@@ -135,7 +137,7 @@ emit_env() {
         softpipe) printf 'export LIBGL_ALWAYS_SOFTWARE=1\nexport GALLIUM_DRIVER=softpipe\nunset SOFTPIPE_USE_LLVM\n' ;;
         softpipe-llvm) printf 'export LIBGL_ALWAYS_SOFTWARE=1\nexport GALLIUM_DRIVER=softpipe\nexport SOFTPIPE_USE_LLVM=1\n' ;;
         llvmpipe) printf 'export LIBGL_ALWAYS_SOFTWARE=1\nexport GALLIUM_DRIVER=llvmpipe\nunset SOFTPIPE_USE_LLVM\n' ;;
-        *) printf 'unset GALLIUM_DRIVER LIBGL_ALWAYS_SOFTWARE SOFTPIPE_USE_LLVM GBM_BACKENDS_PATH MESA_SHADER_CACHE_DIR MESA_SHADER_CACHE_MAX_SIZE\n' ;;
+        *) printf 'unset GALLIUM_DRIVER LIBGL_ALWAYS_SOFTWARE SOFTPIPE_USE_LLVM GBM_BACKENDS_PATH LIBGL_DRIVERS_PATH MESA_SHADER_CACHE_DIR MESA_SHADER_CACHE_MAX_SIZE\n' ;;
     esac
 }
 
