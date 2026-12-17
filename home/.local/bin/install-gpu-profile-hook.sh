@@ -14,9 +14,15 @@ if [ -f "$PROFILE" ] && [ ! -f "$PROFILE.gpu-driver-manager.bak" ]; then
     cp -p "$PROFILE" "$PROFILE.gpu-driver-manager.bak"
 fi
 {
-    [ ! -f "$PROFILE" ] || cat "$PROFILE"
-    printf '\n%s\n%s\n%s\n' "$BEGIN" "$HOOK_LINE" "$END"
-} > "$PROFILE.tmp.$$"
+    if [ -f "$PROFILE" ]; then
+        cat "$PROFILE"
+        if [ -s "$PROFILE" ]; then
+            last_byte=$(tail -c 1 "$PROFILE" | od -An -t x1 | tr -d ' \n')
+            [ "$last_byte" = "0a" ] || printf '\n'
+        fi
+    fi
+    printf '%s\n%s\n%s\n' "$BEGIN" "$HOOK_LINE" "$END"
+} > "$PROFILE.tmp.$"
 chmod 644 "$PROFILE.tmp.$$"
 mv -f "$PROFILE.tmp.$$" "$PROFILE"
 echo "Hook instalado em ~/.profile. Sera carregado em novas sessoes de login."
