@@ -46,14 +46,21 @@ write_state() {
 }
 
 overlay_ready() {
-    [ -x "$PROBE" ] && [ -s "$LIBDIR/libgallium-26.2.8.so" ] && [ -d "$LIBDIR/gbm" ] && [ -s "$LIBDIR/dri/lima_dri.so" ] && [ -s "$LIBDIR/dri/swrast_dri.so" ]
+    [ -x "$PROBE" ] &&
+    [ -s "$LIBDIR/libEGL.so.1.0.0" ] &&
+    [ -s "$LIBDIR/libGLESv2.so.2.0.0" ] &&
+    [ -s "$LIBDIR/libgallium-26.2.8.so" ] &&
+    [ -s "$LIBDIR/libgbm.so.1.0.0" ] &&
+    [ -s "$LIBDIR/gbm/dri_gbm.so" ] &&
+    [ -s "$LIBDIR/dri/lima_dri.so" ] &&
+    [ -s "$LIBDIR/dri/swrast_dri.so" ]
 }
 
 profile_available() {
     case "$1" in
         lima|softpipe) overlay_ready ;;
-        softpipe-llvm) [ -f "$PREFIX/usr/share/goodluckos-gpu/features/softpipe-llvm" ] ;;
-        llvmpipe) [ -f "$PREFIX/usr/share/goodluckos-gpu/features/llvmpipe" ] ;;
+        softpipe-llvm) overlay_ready && [ -f "$PREFIX/usr/share/goodluckos-gpu/features/softpipe-llvm" ] ;;
+        llvmpipe) overlay_ready && [ -f "$PREFIX/usr/share/goodluckos-gpu/features/llvmpipe" ] ;;
         system-default) return 0 ;;
         *) return 1 ;;
     esac
@@ -226,7 +233,7 @@ cmd=status
 [ $# -eq 0 ] || cmd=$1
 case "$cmd" in
     status) show_status ;;
-    select) [ $# -eq 2 ] || { echo "uso: $0 select {lima|softpipe|softpipe-llvm|llvmpipe}" >&2; exit 2; }; select_profile "$2" ;;
+    select) [ $# -eq 2 ] || { echo "uso: $0 select {lima|softpipe|softpipe-llvm|llvmpipe|system-default}" >&2; exit 2; }; select_profile "$2" ;;
     session-env) session_env ;;
     available) [ $# -eq 2 ] && profile_available "$2" ;;
     *) echo "uso: $0 {status|select ID|session-env|available ID}" >&2; exit 2 ;;
