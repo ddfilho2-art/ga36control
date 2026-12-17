@@ -1,5 +1,5 @@
 #!/bin/sh
-set -eu
+set -eux
 
 ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 MANAGER=${1:-"$ROOT_DIR/home/.local/bin/gpu-profile-manager"}
@@ -35,6 +35,12 @@ chmod 0755 "$GA36_GPU_PREFIX/usr/bin/egl-gles-probe"
 
 manager() {
     sh "$MANAGER" "$@"
+}
+
+manager_with_probe_mode() {
+    mode=$1
+    shift
+    env FAKE_PROBE_MODE="$mode" sh "$MANAGER" "$@"
 }
 
 status=$(manager status)
@@ -81,7 +87,7 @@ manager session-env > "$TMP/softpipe-again.env"
 : > "$GA36_GPU_PREFIX/usr/share/goodluckos-gpu/features/llvmpipe"
 manager select llvmpipe >/dev/null
 rm -f "$GA36_GPU_BOOT_MARKER"
-FAKE_PROBE_MODE=fail-llvmpipe manager session-env > "$TMP/fallback-softpipe.env"
+manager_with_probe_mode fail-llvmpipe session-env > "$TMP/fallback-softpipe.env"
 status=$(manager status)
 echo "$status" | grep -qx 'selected=softpipe'
 echo "$status" | grep -qx 'active=softpipe'
@@ -92,7 +98,7 @@ grep -q 'FALLBACK_PROFILE=softpipe' "$GA36_GPU_STATE_DIR/reports/gpu-profile-pre
 # Lima cannot be opened on the test host, the manager must clear all overrides.
 manager select llvmpipe >/dev/null
 rm -f "$GA36_GPU_BOOT_MARKER"
-FAKE_PROBE_MODE=fail-all manager session-env > "$TMP/recovery.env"
+manager_with_probe_mode fail-all session-env > "$TMP/recovery.env"
 status=$(manager status)
 echo "$status" | grep -qx 'selected=system-default'
 echo "$status" | grep -qx 'active=system-default'
