@@ -7,7 +7,10 @@ config BR2_PACKAGE_GA36_CONTROL_CENTER
 	  Graphical hardware monitor and diagnostic dashboard for goodluckOS.
 
 	  Uses the same SDL2 + Dear ImGui renderer stack as goodluckOS
-	  System Settings. Reads /proc and /sys only; no settings are changed.
+	  System Settings. Reads /proc and /sys for diagnostics. The optional
+	  GPU profile manager stores renderer selection in the player's HOME
+	  directory and can request a reboot after explicit user confirmation.
+	  It does not replace system libraries, kernel, firmware or boot files.
 
 comment "ga36-control-center needs a toolchain w/ C++"
 	depends on !BR2_INSTALL_LIBSTDCPP
