@@ -41,7 +41,9 @@
 - SHA-256 do ZIP interno: `90f5052278f1b90e0705aa11f9044b78cbb3662639553a5fbb00477b32f97c6b`.
 - Revisão detectou dependência dinâmica `libSDL2-2.0.so.0` que não estava incluída no overlay (embora usada no build). Para não pressupor que a imagem HOME instalada tenha a mesma biblioteca, o workflow foi corrigido para incluir SDL2 junto do ImGui. Esta correção foi commitada como `3636cc4` e disparou nova compilação.
 - **Não instalar ainda** o primeiro artefato: será substituído por pacote que inclui runtime SDL2.
+- Segunda execução CI, acionada pelo commit `3636cc4`: run #2 `49946312677`, em andamento na montagem do contêiner Buildroot na última consulta. https://github.com/ddfilho2-art/ga36control/actions/runs/49946312677
 - Limitação de validação: compilação/inspeção ELF confirmam arquitetura e dependências declaradas, mas ainda não substituem teste real de abertura no console.
+- A cópia do plano na Biblioteca não pôde ser sobrescrita nesta sessão porque o serviço de arquivos informou limite temporário de uploads (nova tentativa após 23 horas). O plano no GitHub foi atualizado normalmente; manter a sincronização da Biblioteca como pendência.
 
 ### Próxima movimentação
 1. Acompanhar a segunda execução CI e confirmar que SDL2 foi empacotada.
