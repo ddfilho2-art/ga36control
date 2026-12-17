@@ -73,11 +73,10 @@ jobs:
             a33pm-goodluck-builder bash -lc '
               set -euo pipefail
               make -C /src/buildroot O=/src/out BR2_EXTERNAL=/src BR2_DL_DIR=/src/dl goodluck_defconfig
-              cat >> /src/out/.config <<EOF
-              BR2_PACKAGE_MESA3D_GBM=y
-              BR2_PACKAGE_GLMARK2=y
-              BR2_PACKAGE_GLMARK2_FLAVOR_DRM_GLESV2=y
-              EOF
+              printf "%s\\n" \\
+                "BR2_PACKAGE_MESA3D_GBM=y" \\
+                "BR2_PACKAGE_GLMARK2=y" \\
+                "BR2_PACKAGE_GLMARK2_FLAVOR_DRM_GLESV2=y" >> /src/out/.config
               make -C /src/buildroot O=/src/out BR2_EXTERNAL=/src BR2_DL_DIR=/src/dl olddefconfig
               grep -q "^BR2_PACKAGE_A33_PERFORMANCE_MANAGER=y$" /src/out/.config
               grep -q "^BR2_PACKAGE_MESA3D_GBM=y$" /src/out/.config
