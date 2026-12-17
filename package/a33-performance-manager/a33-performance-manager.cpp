@@ -357,11 +357,19 @@ std::string generateDiagnosticReport() {
 
     const std::time_t now = std::time(NULL);
     struct tm localTime;
-    char stamp[32];
-    if (localtime_r(&now, &localTime))
+    char stamp[64];
+    std::string clockNote = "relogio do sistema aparentemente valido";
+    const bool haveLocalTime = localtime_r(&now, &localTime) != NULL;
+    if (haveLocalTime && localTime.tm_year + 1900 >= 2020) {
         std::strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", &localTime);
-    else
-        std::snprintf(stamp, sizeof(stamp), "sem-data");
+    } else {
+        std::string uptime = readText("/proc/uptime");
+        const std::string::size_type dot = uptime.find('.');
+        if (dot != std::string::npos) uptime = uptime.substr(0, dot);
+        if (uptime.empty()) uptime = "desconhecido";
+        std::snprintf(stamp, sizeof(stamp), "clock-unset-uptime-%s", uptime.c_str());
+        clockNote = "RELOGIO DO SISTEMA NAO AJUSTADO; identificador baseado no uptime, nao em data civil";
+    }
 
     const std::string path = directory + "/a33-oc-report-" + stamp + ".txt";
     std::ofstream out(path.c_str());
