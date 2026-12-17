@@ -10,7 +10,8 @@ on:
       - 'package/a33-performance-manager/**'
       - 'home/.local/share/a33-performance-manager/**'
       - 'home/.local/share/applications/a33-performance-manager.puppy'
-      - 'scripts/collect-a33-oc-report.sh'
+      - 'scripts/**'
+      - 'projects/a33-performance-manager/docs/**'
   workflow_dispatch:
     inputs:
       goodluckos_ref:
@@ -72,17 +73,31 @@ jobs:
             a33pm-goodluck-builder bash -lc '
               set -euo pipefail
               make -C /src/buildroot O=/src/out BR2_EXTERNAL=/src BR2_DL_DIR=/src/dl goodluck_defconfig
+              cat >> /src/out/.config <<EOF
+              BR2_PACKAGE_MESA3D_GBM=y
+              BR2_PACKAGE_GLMARK2=y
+              BR2_PACKAGE_GLMARK2_FLAVOR_DRM_GLESV2=y
+              EOF
+              make -C /src/buildroot O=/src/out BR2_EXTERNAL=/src BR2_DL_DIR=/src/dl olddefconfig
               grep -q "^BR2_PACKAGE_A33_PERFORMANCE_MANAGER=y$" /src/out/.config
-              make -C /src/buildroot O=/src/out BR2_EXTERNAL=/src BR2_DL_DIR=/src/dl a33-performance-manager
+              grep -q "^BR2_PACKAGE_MESA3D_GBM=y$" /src/out/.config
+              grep -q "^BR2_PACKAGE_GLMARK2=y$" /src/out/.config
+              grep -q "^BR2_PACKAGE_GLMARK2_FLAVOR_DRM_GLESV2=y$" /src/out/.config
+              make -C /src/buildroot O=/src/out BR2_EXTERNAL=/src BR2_DL_DIR=/src/dl a33-performance-manager glmark2
               test -x /src/out/target/usr/bin/a33-performance-manager
               test -f /src/out/target/usr/lib/libimgui.so
+              test -x /src/out/target/usr/bin/glmark2-es2-drm
+              test -d /src/out/target/usr/share/glmark2
+              test -f /src/out/target/usr/lib/dri/lima_dri.so
             '
 
       - name: Assemble HOME overlay and inspect binary
         run: |
           set -euo pipefail
           APPDIR="dist/A33-Performance-Manager-HOME/.local/share/a33-performance-manager"
-          mkdir -p "$APPDIR/lib" dist/A33-Performance-Manager-HOME/.local/share/applications
+          TARGET="$RUNNER_TEMP/a33pm-out/target"
+          GLMARK_DIR="$APPDIR/glmark"
+          mkdir -p "$APPDIR/lib" "$GLMARK_DIR/bin" "$GLMARK_DIR/share" "$GLMARK_DIR/lib" "$GLMARK_DIR/dri" dist/A33-Performance-Manager-HOME/.local/share/applications
           install -m 0755 "$RUNNER_TEMP/a33pm-out/target/usr/bin/a33-performance-manager" "$APPDIR/a33-performance-manager"
           install -m 0644 "$RUNNER_TEMP/a33pm-out/target/usr/lib/libimgui.so" "$APPDIR/lib/libimgui.so"
           # SDL2 is also staged locally: do not assume the user's existing HOME
@@ -96,11 +111,36 @@ jobs:
           test "$SDL2_FOUND" -eq 1
           install -m 0755 home/.local/share/a33-performance-manager/launch.sh "$APPDIR/launch.sh"
           install -m 0755 scripts/collect-a33-oc-report.sh "$APPDIR/collect-a33-oc-report.sh"
+          install -m 0755 scripts/run-glmark2-benchmark.sh "$APPDIR/run-glmark2-benchmark.sh"
+          install -m 0755 scripts/run-lima-shader-diagnostics.sh "$APPDIR/run-lima-shader-diagnostics.sh"
           install -m 0644 home/.local/share/applications/a33-performance-manager.puppy dist/A33-Performance-Manager-HOME/.local/share/applications/
+
+          # Bundle glmark2 plus its data and an isolated Lima/GBM runtime.
+          # Keep these libraries out of APPDIR/lib so the SDL2 UI keeps using
+          # the original GoodLuckOS graphics stack.
+          install -m 0755 "$TARGET/usr/bin/glmark2-es2-drm" "$GLMARK_DIR/bin/glmark2-es2-drm"
+          cp -a "$TARGET/usr/share/glmark2" "$GLMARK_DIR/share/"
+          install -m 0644 "$TARGET/usr/lib/dri/lima_dri.so" "$GLMARK_DIR/dri/lima_dri.so"
+          for pattern in libEGL.so* libEGL_mesa.so* libGLESv2.so* libgbm.so* libdrm.so* libudev.so* libglapi.so* libpng*.so* libjpeg*.so* libz.so* libexpat.so* libstdc++.so* libgcc_s.so*; do
+            for lib in "$TARGET/usr/lib"/$pattern; do
+              [ -e "$lib" ] || continue
+              cp -a "$lib" "$GLMARK_DIR/lib/"
+            done
+          done
+          for required in libEGL.so.1 libGLESv2.so.2 libgbm.so.1 libdrm.so.2; do
+            test -e "$GLMARK_DIR/lib/$required"
+          done
+          test -e "$GLMARK_DIR/lib/libEGL_mesa.so.0"
+          test -e "$GLMARK_DIR/dri/lima_dri.so"
           file "$APPDIR/a33-performance-manager" | tee dist/ELF-file.txt
           readelf -h "$APPDIR/a33-performance-manager" | tee dist/ELF-header.txt
           readelf -d "$APPDIR/a33-performance-manager" | tee dist/ELF-dependencies.txt
+          file "$GLMARK_DIR/bin/glmark2-es2-drm" | tee dist/GLMARK2-ELF-file.txt
+          readelf -d "$GLMARK_DIR/bin/glmark2-es2-drm" | tee dist/GLMARK2-ELF-dependencies.txt
+          readelf -d "$GLMARK_DIR/dri/lima_dri.so" | tee dist/LIMA-DRI-dependencies.txt
+          (cd "$GLMARK_DIR/lib" && find . -maxdepth 1 \( -type f -o -type l \) -printf '%f\n' | sort) > dist/GLMARK2-RUNTIME-LIBRARIES.txt
           grep -qi 'ARM' dist/ELF-file.txt
+          grep -qi 'ARM' dist/GLMARK2-ELF-file.txt
           cat > dist/A33-Performance-Manager-HOME/LEIA-ME.txt <<'TXT'
           A33 PERFORMANCE MANAGER - INSTALACAO
 
@@ -111,8 +151,18 @@ jobs:
           5. Ejete o cartao com seguranca e inicie o console.
           6. No Puppy, abra System > A33 Performance Manager.
 
-          Esta versao e somente de leitura. Nao altera frequencias, governor,
-          tensao, kernel, Device Tree ou configuracoes de boot.
+          Este pacote monitora CPU/GPU, gera relatorios, inclui glmark2-es2-drm
+          e captura diagnosticos GP/PP do Mesa Lima.
+          O benchmark fecha temporariamente a interface A33PM para liberar DRM/KMS,
+          executa tres rodadas com a mesma resolucao e reabre o aplicativo.
+          Os logs e o resumo ficam em HOME/.local/share/a33-performance-manager/.
+
+          A aba Shaders captura uma rodada com LIMA_DEBUG=gp,pp,shaderdb.
+          Nenhuma flag fica ativa no uso normal; LIMA_PPIR_FORCE_SPILLING nao e
+          habilitada automaticamente.
+
+          Esta versao continua somente leitura quanto a hardware. Nao altera
+          frequencias, governor, tensao, OPP, kernel, Device Tree ou boot.
 
           Relatorio tecnico:
           Abra System > A33 Performance Manager, entre na aba Relatorio
@@ -147,5 +197,9 @@ jobs:
             dist/ELF-dependencies.txt
             dist/BUILD-INFO.txt
             dist/SHA256SUMS.txt
+            dist/GLMARK2-ELF-file.txt
+            dist/GLMARK2-ELF-dependencies.txt
+            dist/LIMA-DRI-dependencies.txt
+            dist/GLMARK2-RUNTIME-LIBRARIES.txt
           if-no-files-found: error
           retention-days: 30
