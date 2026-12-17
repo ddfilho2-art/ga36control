@@ -285,7 +285,7 @@ void gpuPage(const SDL_RendererInfo& ri) {
     std::string active=gpuStatusField(status,"active");
     std::string pending=gpuStatusField(status,"pending_reboot");
     value("DRIVER SELECIONADO",gpuProfileLabel(selected));
-    value("DRIVER ATIVO DETECTADO",gpuProfileLabel(active));
+    value("PERFIL ATIVO VALIDADO NO BOOT",gpuProfileLabel(active));
     if(gpuStatusField(status,"last_error").size())value("ULTIMA FALHA / RECUPERACAO",gpuStatusField(status,"last_error"));
     if(gpuStatusField(status,"report").size())value("LOG DO PRE-FLIGHT",gpuStatusField(status,"report"));
     ImGui::TextDisabled("Perfis disponiveis nesta instalacao:");
