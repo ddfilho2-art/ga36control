@@ -177,6 +177,76 @@ std::vector<ThermalZone> readThermalZones() {
     return zones;
 }
 
+struct DevfreqDevice {
+    std::string name;
+    std::string path;
+    std::string governor;
+    std::string current;
+    std::string minimum;
+    std::string maximum;
+    std::string available;
+    std::string availableGovernors;
+    std::string status;
+};
+
+std::vector<DevfreqDevice> readDevfreqDevices() {
+    std::vector<DevfreqDevice> devices;
+    const char* root = "/sys/class/devfreq";
+    DIR* dir = opendir(root);
+    if (!dir) return devices;
+    struct dirent* entry = NULL;
+    while ((entry = readdir(dir)) != NULL) {
+        if (entry->d_name[0] == '.') continue;
+        DevfreqDevice item;
+        item.name = entry->d_name;
+        item.path = std::string(root) + "/" + entry->d_name;
+        item.governor = readText(item.path + "/governor");
+        item.current = readText(item.path + "/cur_freq");
+        item.minimum = readText(item.path + "/min_freq");
+        item.maximum = readText(item.path + "/max_freq");
+        item.available = readText(item.path + "/available_frequencies");
+        item.availableGovernors = readText(item.path + "/available_governors");
+        item.status = readText(item.path + "/trans_stat");
+        devices.push_back(item);
+    }
+    closedir(dir);
+    std::sort(devices.begin(), devices.end(),
+        [](const DevfreqDevice& a, const DevfreqDevice& b) { return a.name < b.name; });
+    return devices;
+}
+
+std::string formatDevfreq(const std::string& raw) {
+    if (raw.empty()) return "Nao exposto pelo kernel";
+    char* end = NULL;
+    const long long hz = std::strtoll(raw.c_str(), &end, 10);
+    if (end == raw.c_str() || hz <= 0) return raw;
+    char buffer[64];
+    std::snprintf(buffer, sizeof(buffer), "%.0f MHz", hz / 1000000.0);
+    return buffer;
+}
+
+void gpuPage(const std::vector<DevfreqDevice>& devices) {
+    field("DRIVER DRM / GPU", readText("/sys/kernel/debug/dri/0/name"));
+    field("DRIVER ASSOCIADO AO DISPOSITIVO", readText("/sys/class/drm/card0/device/uevent"));
+    if (devices.empty()) {
+        field("DEVFREQ GPU", "Nenhum dispositivo encontrado em /sys/class/devfreq. Isso nao prova ausencia de Lima; indica que o kernel nao expoe um dispositivo devfreq nessa interface.");
+    }
+    for (size_t i = 0; i < devices.size(); ++i) {
+        const DevfreqDevice& d = devices[i];
+        ImGui::Separator();
+        ImGui::Text("%s", d.name.c_str());
+        field("GOVERNADOR", d.governor);
+        field("FREQUENCIA ATUAL", formatDevfreq(d.current));
+        field("LIMITE MINIMO", formatDevfreq(d.minimum));
+        field("LIMITE MAXIMO", formatDevfreq(d.maximum));
+        field("FREQUENCIAS DISPONIVEIS (Hz)", d.available);
+        field("GOVERNADORES DISPONIVEIS", d.availableGovernors);
+        field("ESTATISTICAS DE TRANSICAO", d.status);
+    }
+    ImGui::Separator();
+    ImGui::TextWrapped("MODO SOMENTE LEITURA: esta tela nao altera frequencia, governador, tensao ou Device Tree.");
+}
+
 std::string osName() {
     const std::string pretty = readText("/etc/os-release");
     std::istringstream lines(pretty);
@@ -317,6 +387,13 @@ std::string generateDiagnosticReport() {
         "cpuinfo_max_freq", "scaling_available_frequencies"
     });
     reportDirectory(out, "/sys/class/thermal", {"type", "temp", "mode", "policy"});
+    reportDirectory(out, "/sys/class/devfreq", {
+        "name", "governor", "cur_freq", "min_freq", "max_freq",
+        "available_frequencies", "available_governors", "polling_interval",
+        "target_freq", "trans_stat", "uevent"
+    });
+    reportSection(out, "DRM GPU NAME", "/sys/kernel/debug/dri/0/name");
+    reportSection(out, "DRM CARD0 DEVICE", "/sys/class/drm/card0/device/uevent");
     reportDirectory(out, "/sys/class/regulator", {
         "name", "regulator_name", "min_microvolt", "max_microvolt",
         "microvolts", "state", "status"
@@ -382,6 +459,7 @@ int main(int, char**) {
 
     CpuUsage cpu;
     std::vector<ThermalZone> zones = readThermalZones();
+    std::vector<DevfreqDevice> devfreqDevices = readDevfreqDevices();
     Uint32 lastRefresh = 0;
     std::string reportStatus = "Nenhum relatorio gerado nesta sessao.";
     bool running = true;
@@ -399,6 +477,7 @@ int main(int, char**) {
         if (now - lastRefresh >= 1000) {
             cpu.update();
             zones = readThermalZones();
+            devfreqDevices = readDevfreqDevices();
             lastRefresh = now;
         }
 
@@ -415,9 +494,9 @@ int main(int, char**) {
         ImGui::Begin("A33 Performance Manager", NULL, flags);
         ImGui::Text("A33 PERFORMANCE MANAGER");
         ImGui::SameLine();
-        ImGui::TextDisabled("| DIAGNOSTICO CPU");
+        ImGui::TextDisabled("| MONITOR DE HARDWARE");
         ImGui::Separator();
-        ImGui::TextWrapped("Estado: monitoramento somente leitura. Nenhuma configuracao sera alterada.");
+        ImGui::TextWrapped("Estado: monitoramento CPU/GPU somente leitura. Nenhuma configuracao sera alterada.");
         ImGui::Separator();
 
         if (ImGui::BeginTabBar("a33pm_tabs", ImGuiTabBarFlags_FittingPolicyScroll)) {
@@ -441,6 +520,10 @@ int main(int, char**) {
             }
             if (ImGui::BeginTabItem("CPUFreq")) {
                 frequencyPage();
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem("GPU")) {
+                gpuPage(devfreqDevices);
                 ImGui::EndTabItem();
             }
             if (ImGui::BeginTabItem("Termica")) {
