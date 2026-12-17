@@ -1,7 +1,7 @@
 # Plano de voo — A33 Performance Manager
 
 **Última atualização:** 16/12/2026  
-**Estado:** scaffold publicado; primeira compilação CI em andamento.  
+**Estado:** primeira compilação ARMv7 aprovada; revisão de empacotamento SDL2 em nova compilação.  
 **Branch:** `project/a33-performance-manager`  
 **Repositório de trabalho:** https://github.com/ddfilho2-art/ga36control/tree/project/a33-performance-manager  
 **Plano completo:** Biblioteca do ChatGPT, `PLANO_A33_PERFORMANCE_MANAGER.md`.
@@ -32,3 +32,18 @@
 1. Acompanhar run #1 e corrigir os erros identificados nos logs.
 2. Confirmar binário ARMv7, dependências e pacote HOME.
 3. Só então solicitar coleta no microSD experimental de 256 GB.
+
+
+### 17/12/2026 — Primeira compilação concluída e revisão de runtime
+- Run #1 concluído com sucesso: https://github.com/ddfilho2-art/ga36control/actions/runs/49934818870
+- Buildroot compilou o aplicativo para ARM hard-float; ELF confirmado como 32-bit ARM EABI5, PIE, dinâmico, interpretador `/lib/ld-linux-armhf.so.3`.
+- Artefato HOME criado e baixado para inspeção; conteúdo interno confirmado: binário, libimgui, lançador, coletor read-only e entrada de menu.
+- SHA-256 do ZIP interno: `90f5052278f1b90e0705aa11f9044b78cbb3662639553a5fbb00477b32f97c6b`.
+- Revisão detectou dependência dinâmica `libSDL2-2.0.so.0` que não estava incluída no overlay (embora usada no build). Para não pressupor que a imagem HOME instalada tenha a mesma biblioteca, o workflow foi corrigido para incluir SDL2 junto do ImGui. Esta correção foi commitada como `3636cc4` e disparou nova compilação.
+- **Não instalar ainda** o primeiro artefato: será substituído por pacote que inclui runtime SDL2.
+- Limitação de validação: compilação/inspeção ELF confirmam arquitetura e dependências declaradas, mas ainda não substituem teste real de abertura no console.
+
+### Próxima movimentação
+1. Acompanhar a segunda execução CI e confirmar que SDL2 foi empacotada.
+2. Baixar/inspecionar o overlay corrigido e validar hashes.
+3. Só então orientar instalação no microSD experimental de 256 GB e coleta do relatório CPUFreq/thermal/regulator/Device Tree.
