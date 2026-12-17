@@ -89,7 +89,7 @@ apply_profile_env() {
             ;;
         llvmpipe)
             export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe
-            unset SOFTPIPE_USE_LLVM
+            unset SOFTPIPE_USE_LLVM SOFTPIPE_DEBUG
             ;;
         system-default)
             unset GALLIUM_DRIVER LIBGL_ALWAYS_SOFTWARE SOFTPIPE_USE_LLVM SOFTPIPE_DEBUG
@@ -155,10 +155,10 @@ emit_env() {
             ;;
     esac
     case "$profile" in
-        lima) printf 'export GALLIUM_DRIVER=lima\nunset LIBGL_ALWAYS_SOFTWARE SOFTPIPE_USE_LLVM\n' ;;
-        softpipe) printf 'export LIBGL_ALWAYS_SOFTWARE=1\nexport GALLIUM_DRIVER=softpipe\nunset SOFTPIPE_USE_LLVM\n' ;;
+        lima) printf 'export GALLIUM_DRIVER=lima\nunset LIBGL_ALWAYS_SOFTWARE SOFTPIPE_USE_LLVM SOFTPIPE_DEBUG\n' ;;
+        softpipe) printf 'export LIBGL_ALWAYS_SOFTWARE=1\nexport GALLIUM_DRIVER=softpipe\nunset SOFTPIPE_USE_LLVM SOFTPIPE_DEBUG\n' ;;
         softpipe-llvm) printf 'export LIBGL_ALWAYS_SOFTWARE=1\nexport GALLIUM_DRIVER=softpipe\nexport SOFTPIPE_DEBUG=use_llvm\nunset SOFTPIPE_USE_LLVM\n' ;;
-        llvmpipe) printf 'export LIBGL_ALWAYS_SOFTWARE=1\nexport GALLIUM_DRIVER=llvmpipe\nunset SOFTPIPE_USE_LLVM\n' ;;
+        llvmpipe) printf 'export LIBGL_ALWAYS_SOFTWARE=1\nexport GALLIUM_DRIVER=llvmpipe\nunset SOFTPIPE_USE_LLVM SOFTPIPE_DEBUG\n' ;;
         *) printf 'unset GALLIUM_DRIVER LIBGL_ALWAYS_SOFTWARE SOFTPIPE_USE_LLVM SOFTPIPE_DEBUG GBM_BACKENDS_PATH LIBGL_DRIVERS_PATH MESA_SHADER_CACHE_DIR MESA_SHADER_CACHE_MAX_SIZE\n' ;;
     esac
 }
@@ -173,14 +173,14 @@ session_env() {
         last_error=
         if [ "$candidate" = system-default ]; then
             active=system-default
-        elif probe_profile "$candidate"; then
+        elif (probe_profile "$candidate"); then
             active=$candidate
             last_good=$candidate
         else
             last_error="preflight failed for $candidate"
             echo "PROFILE_FAILED=$candidate" >> "$REPORT"
             fallback=$last_good
-            if [ "$fallback" = "$candidate" ] || ! probe_profile "$fallback"; then
+            if [ "$fallback" = "$candidate" ] || ! (probe_profile "$fallback"); then
                 fallback=lima
                 if [ "$fallback" = "$candidate" ] || ! probe_profile "$fallback"; then
                     fallback=system-default
