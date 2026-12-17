@@ -42,7 +42,13 @@ esac
 
 SUMMARY="$OUTDIR/glmark2-$STAMP-summary.txt"
 SCORES="$OUTDIR/glmark2-$STAMP-scores.tmp"
-BASELINE="$OUTDIR/glmark2-baseline.txt"
+GRAPHICS_INFO="$APPDIR/glmark/BUILD-INFO.txt"
+MESA_VERSION="$(awk -F': ' '/^Mesa version:/ {print $2; exit}' "$GRAPHICS_INFO" 2>/dev/null)"
+GLMARK_VERSION="$(awk -F': ' '/^glmark2 version:/ {print $2; exit}' "$GRAPHICS_INFO" 2>/dev/null)"
+GOODLUCKOS_COMMIT="$(awk -F': ' '/^GoodLuckOS commit:/ {print $2; exit}' "$GRAPHICS_INFO" 2>/dev/null)"
+KERNEL_VERSION="$(uname -r 2>/dev/null || echo unknown)"
+BASELINE_KEY="$(printf '%s-%s-%s-%s' "${MESA_VERSION:-unknown}" "${GLMARK_VERSION:-unknown}" "$KERNEL_VERSION" "${GOODLUCKOS_COMMIT:-unknown}" | tr -c 'A-Za-z0-9._-' '_')"
+BASELINE="$OUTDIR/glmark2-baseline-$BASELINE_KEY.txt"
 : > "$SCORES"
 
 snapshot_gpu() {
@@ -63,7 +69,12 @@ snapshot_gpu() {
     echo "Metodo: tres execucoes completas e independentes"
     echo "Resolucao solicitada: 640x480"
     echo "Swap mode: immediate (DRM)"
-    echo "Baseline: criada automaticamente na primeira execucao com 3/3 rodadas validas"
+    echo "Baseline por build de Mesa/glmark2/kernel/GoodLuckOS: $BASELINE"
+    if [ -r "$GRAPHICS_INFO" ]; then
+        echo
+        echo "=== STACK GRAFICO EMPACOTADO ==="
+        cat "$GRAPHICS_INFO"
+    fi
     echo
     echo "=== SISTEMA ANTES DO TESTE ==="
     uname -a 2>&1
@@ -97,6 +108,7 @@ snapshot_gpu() {
             if [ "$RC" -eq 0 ] && [ -n "$SCORE" ] && awk -v n="$SCORE" 'BEGIN { exit !(n ~ /^[0-9]+([.][0-9]+)?$/) }'; then
                 echo "$SCORE" >> "$SCORES"
                 echo "Pontuacao: $SCORE"
+                grep -iE 'GL_VENDOR|GL_RENDERER|GL_VERSION|OpenGL Information|OpenGL ES' "$LOG" | head -n 8 || true
             else
                 echo "Pontuacao: NAO VALIDADA"
                 echo "Ultimas linhas do log:"
@@ -144,7 +156,7 @@ if [ "$(wc -l < "$SCORES" 2>/dev/null || echo 0)" -eq 3 ]; then
         {
             echo
             echo "=== BASELINE ==="
-            echo "Esta foi a primeira execucao completa e valida; baseline armazenada em: $BASELINE"
+            echo "Esta foi a primeira execucao completa e valida desta combinacao de software; baseline armazenada em: $BASELINE"
         } >> "$SUMMARY"
     else
         BASE_AVG="$(awk -F': ' '/^Media:/ {print $2; exit}' "$BASELINE")"
