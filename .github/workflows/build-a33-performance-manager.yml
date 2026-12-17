@@ -85,6 +85,15 @@ jobs:
           mkdir -p "$APPDIR/lib" dist/A33-Performance-Manager-HOME/.local/share/applications
           install -m 0755 "$RUNNER_TEMP/a33pm-out/target/usr/bin/a33-performance-manager" "$APPDIR/a33-performance-manager"
           install -m 0644 "$RUNNER_TEMP/a33pm-out/target/usr/lib/libimgui.so" "$APPDIR/lib/libimgui.so"
+          # SDL2 is also staged locally: do not assume the user's existing HOME
+          # image contains the same SDL2 shared-library version as the build.
+          SDL2_FOUND=0
+          for lib in "$RUNNER_TEMP/a33pm-out/target/usr/lib"/libSDL2-2.0.so*; do
+            [ -e "$lib" ] || continue
+            cp -a "$lib" "$APPDIR/lib/"
+            SDL2_FOUND=1
+          done
+          test "$SDL2_FOUND" -eq 1
           install -m 0755 home/.local/share/a33-performance-manager/launch.sh "$APPDIR/launch.sh"
           install -m 0755 scripts/collect-a33-oc-report.sh "$APPDIR/collect-a33-oc-report.sh"
           install -m 0644 home/.local/share/applications/a33-performance-manager.puppy dist/A33-Performance-Manager-HOME/.local/share/applications/
