@@ -553,7 +553,7 @@ bool launchExternalScript(const char* scriptName) {
 }
 
 void benchmarkPage(bool& running) {
-    ImGui::TextWrapped("Benchmark OpenGL ES 2.0 / Lima usando glmark2 no backend DRM. O aplicativo sera fechado temporariamente para liberar a tela e o dispositivo DRM; ao terminar, ele sera aberto novamente.");
+    ImGui::TextWrapped("Benchmark OpenGL ES 2.0 / Lima usando EGL surfaceless e renderizacao off-screen. O aplicativo sera fechado temporariamente para isolar a carga; o teste nao usa o controlador de display. Ao terminar, ele sera aberto novamente.");
     ImGui::Spacing();
     if (ImGui::Button("EXECUTAR BENCHMARK 3 VEZES", ImVec2(-1, 42))) {
         if (launchExternalScript("run-glmark2-benchmark.sh"))
@@ -574,7 +574,7 @@ void benchmarkPage(bool& running) {
         ImGui::TextWrapped("%s", summary.c_str());
         ImGui::EndChild();
     }
-    ImGui::TextWrapped("Cada rodada usa a mesma resolucao 640x480 e swap-mode immediate. O resultado registra as tres pontuacoes, media, mediana, temperatura e identificacao do renderizador. Compare apenas execucoes feitas nas mesmas condicoes.");
+    ImGui::TextWrapped("Cada rodada usa FBO off-screen de 640x480. So aceitamos uma nota se GL_RENDERER identificar Lima/Mali-4xx; tres rodadas validas criam ou atualizam a comparacao da baseline.");
 }
 
 void shaderPage(bool& running) {
@@ -606,7 +606,7 @@ void shaderPage(bool& running) {
         ImGui::TextWrapped("%s", logPreview.c_str());
         ImGui::EndChild();
     }
-    ImGui::TextWrapped("A captura executa uma rodada do glmark2 com flags de depuracao, salva a saida completa em HOME e reabre o aplicativo. A captura e para diagnostico, nao altera nem recompila o Mesa.");
+    ImGui::TextWrapped("A captura executa uma rodada off-screen com flags de depuracao, salva a saida completa em HOME e reabre o aplicativo. A captura e para diagnostico, nao altera nem recompila o Mesa.");
 }
 
 void style() {
