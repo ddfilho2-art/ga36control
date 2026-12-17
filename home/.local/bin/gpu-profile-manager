@@ -21,7 +21,7 @@ read_state() {
     [ -r "$STATE" ] || return 0
     while IFS='=' read -r key val; do
         case "$key" in
-            selected_profile) case "$val" in lima|softpipe|softpipe-llvm|llvmpipe) selected=$val ;; esac ;;
+            selected_profile) case "$val" in lima|softpipe|softpipe-llvm|llvmpipe|system-default) selected=$val ;; esac ;;
             active_profile) case "$val" in lima|softpipe|softpipe-llvm|llvmpipe|system-default|unknown) active=$val ;; esac ;;
             last_good_profile) case "$val" in lima|softpipe|softpipe-llvm|llvmpipe) last_good=$val ;; esac ;;
             last_error) last_error=$val ;;
@@ -146,7 +146,9 @@ session_env() {
     if [ ! -f "$BOOT_MARKER" ]; then
         candidate=$selected
         last_error=
-        if probe_profile "$candidate"; then
+        if [ "$candidate" = system-default ]; then
+            active=system-default
+        elif probe_profile "$candidate"; then
             active=$candidate
             last_good=$candidate
         else
@@ -159,7 +161,7 @@ session_env() {
                 fi
             fi
             active=$fallback
-            if [ "$fallback" != system-default ]; then selected=$fallback; fi
+            selected=$fallback
         fi
         write_state
         : > "$BOOT_MARKER"
