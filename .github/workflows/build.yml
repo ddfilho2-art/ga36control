@@ -8,6 +8,7 @@ on:
       - 'package/ga36-control-center/**'
       - 'home/.local/share/applications/**'
       - 'home/.local/share/ga36-control-center/**'
+      - 'home/.local/bin/**'
   workflow_dispatch:
     inputs:
       goodluckos_ref:
@@ -84,6 +85,11 @@ jobs:
           install -m 0755 "$RUNNER_TEMP/glos-out/target/usr/bin/ga36-control-center" dist/GA36-Control-Center-HOME/.local/share/ga36-control-center/ga36-control-center
           cp home/.local/share/applications/ga36-control-center.puppy dist/GA36-Control-Center-HOME/.local/share/applications/
           cp home/.local/share/ga36-control-center/launch.sh dist/GA36-Control-Center-HOME/.local/share/ga36-control-center/launch.sh
+          mkdir -p dist/GA36-Control-Center-HOME/.local/bin
+          install -m 0755 home/.local/bin/gpu-profile-manager dist/GA36-Control-Center-HOME/.local/bin/gpu-profile-manager
+          install -m 0755 home/.local/bin/install-gpu-profile-hook.sh dist/GA36-Control-Center-HOME/.local/bin/install-gpu-profile-hook.sh
+          install -m 0755 home/.local/bin/uninstall-gpu-profile-hook.sh dist/GA36-Control-Center-HOME/.local/bin/uninstall-gpu-profile-hook.sh
+          install -m 0644 home/.local/share/ga36-control-center/gpu-profile-login.sh dist/GA36-Control-Center-HOME/.local/share/ga36-control-center/gpu-profile-login.sh
           install -m 0644 "$RUNNER_TEMP/glos-out/target/usr/lib/libimgui.so" dist/GA36-Control-Center-HOME/.local/share/ga36-control-center/lib/libimgui.so
           cat > dist/GA36-Control-Center-HOME/LEIA-ME.txt <<'TXT'
           GA36 CONTROL CENTER - INSTALACAO
@@ -92,10 +98,18 @@ jobs:
           2. Copie a pasta .local desta pasta para a raiz da particao HOME.
           3. Se ja existir HOME/.local, mescle as pastas. NAO apague a pasta existente.
           4. Ejete o cartao com seguranca, coloque-o no console e ligue o GoodLuckOS.
-          5. No Puppy, abra System > GA36 Control Center.
+          5. No Puppy, abra System > GA36 Control Center. Na primeira abertura,
+             o aplicativo instala automaticamente um hook reversivel em ~/.profile.
+          6. Na aba GPU, selecione um perfil disponivel e confirme a reinicializacao.
 
-          O aplicativo e somente de leitura nesta versao. Nao altera kernel,
-          drivers, frequencias, configuracoes de energia ou emuladores.
+          O seletor apenas ativa perfis cujas dependencias estejam instaladas.
+          Lima e Softpipe dependem do overlay Mesa isolado em /opt/goodluckos-gpu.
+          LLVMpipe e Softpipe+LLVM permanecem indisponiveis ate existir build LLVM
+          ARMv7 validado. O hook pode ser removido com:
+          sh ~/.local/bin/uninstall-gpu-profile-hook.sh
+
+          O pacote nao substitui kernel, boot, Device Tree, RetroArch ou bibliotecas
+          globais do sistema.
           TXT
           file dist/ga36-control-center-armhf
           readelf -h dist/ga36-control-center-armhf | tee dist/ELF-header.txt
