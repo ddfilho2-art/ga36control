@@ -1,6 +1,6 @@
 # Plano de voo — A33 Performance Manager
 
-**Última atualização:** 16/12/2026  
+**Última atualização:** 17/12/2026  
 **Estado:** primeira compilação ARMv7 aprovada; revisão de empacotamento SDL2 em nova compilação.  
 **Branch:** `project/a33-performance-manager`  
 **Repositório de trabalho:** https://github.com/ddfilho2-art/ga36control/tree/project/a33-performance-manager  
@@ -101,7 +101,7 @@
 - Commit `f45b5c934cb28362c15cd95f51f39c96bee346bb`: adicionada aba GPU ao A33PM, com leitura de dispositivos devfreq, governador, frequência atual, limites, frequências e governadores disponíveis, estatísticas de transição e identificação DRM disponível. Coleta atualizada para incluir devfreq e metadados GPU.
 - Commit `221a202767d81ec2c83d3b74ced4e621f93fe6df`: coletor shell também passou a registrar GPU devfreq, DRM, disponibilidade de glmark2 e avisar quando o relógio do sistema está em 1970; nesse caso, usa uptime como identificador, sem fingir que é data civil.
 - Toda a instrumentação permanece somente de leitura. Não escreve em sysfs, não muda clocks, governors, tensão, OPP, Device Tree ou kernel.
-- Run #5 será disparado pelo commit do coletor; aguardar conclusão e revisar logs/artefato antes de qualquer instalação.
+- Run #6 (ID `50177003694`) foi disparado pelo commit do coletor; estava pendente/aguardando runner na última consulta. Aguardar conclusão e revisar logs/artefato antes de qualquer instalação.
 - Benchmark glmark2 ainda não foi integrado: a presença de um pacote Buildroot upstream não comprova que o defconfig GoodLuckOS tenha EGL/GLES/GBM/DRM/udev compatíveis nem que a variante DRM GLES2 funcione no ambiente gráfico do Puppy. A integração será feita após validar dependências e modo de execução sem conflito com a interface SDL2.
 - GPIR/PPIR continua em trilha de desenvolvimento Mesa separada; nenhuma flag de depuração será ativada automaticamente em uso normal.
 
@@ -111,3 +111,4 @@
 3. Com o resultado real, decidir se há OPP/devfreq ativo ou se o trabalho seguinte deve ser na configuração de kernel/Device Tree.
 4. Investigar a viabilidade do glmark2-es2 no Buildroot GoodLuckOS sem assumir backend EGL/GBM.
 5. Só depois desenvolver benchmark repetível com três execuções, média/mediana, condições registradas e histórico persistente.
+- Inspeção do `goodluck_defconfig` upstream confirmou Mesa3D + Lima, EGL, GLES, SDL2 KMSDRM e eudev. O suporte GBM é selecionado como dependência de EGL no Buildroot consultado; isso torna o flavor `glmark2-es2-drm` plausível, mas a confirmação final depende da resolução Kconfig e da compilação no mesmo Buildroot usado pelo GoodLuckOS. O teste deve rodar fora da janela A33PM para evitar disputa pelo DRM/KMS.
