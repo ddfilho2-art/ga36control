@@ -11,11 +11,12 @@ HOME_DIR="${HOME:-/home/player}"
 OUTDIR="$HOME_DIR/.local/share/a33-performance-manager/benchmarks"
 LOCK="$APPDIR/.benchmark-running"
 SCORES=""
+LOCK_HELD=0
 mkdir -p "$OUTDIR" 2>/dev/null || true
 
 finish() {
     [ -n "$SCORES" ] && rm -f "$SCORES"
-    rmdir "$LOCK" 2>/dev/null || true
+    [ "$LOCK_HELD" -eq 1 ] && rmdir "$LOCK" 2>/dev/null || true
     "$APPDIR/launch.sh" >/dev/null 2>&1 &
 }
 trap finish EXIT
@@ -27,6 +28,7 @@ if ! mkdir "$LOCK" 2>/dev/null; then
     echo "Benchmark ja esta em execucao. Nenhuma segunda rodada foi iniciada." > "$OUTDIR/benchmark-already-running.txt"
     exit 0
 fi
+LOCK_HELD=1
 
 STAMP="$(date +%Y%m%d-%H%M%S 2>/dev/null || echo unknown-time)"
 CLOCK_NOTE="relogio do sistema aparentemente valido"
