@@ -114,9 +114,11 @@ jobs:
           Esta versao e somente de leitura. Nao altera frequencias, governor,
           tensao, kernel, Device Tree ou configuracoes de boot.
 
-          Coletor adicional:
-          .local/share/a33-performance-manager/collect-a33-oc-report.sh
-          Execute-o a partir de um terminal para gerar um relatorio em texto.
+          Relatorio tecnico:
+          Abra System > A33 Performance Manager, entre na aba Relatorio
+          e pressione GERAR RELATORIO TECNICO. O arquivo sera salvo na
+          pasta pessoal do usuario (HOME); o caminho sera mostrado na tela.
+          A coleta e somente de leitura e nao requer terminal.
           TXT
           (
             cd dist
