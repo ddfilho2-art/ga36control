@@ -43,7 +43,7 @@ if ! mkdir "$LOCK" 2>/dev/null; then
     fi
 fi
 LOCK_HELD=1
-echo "$" > "$LOCK/pid"
+echo "$$" > "$LOCK/pid"
 
 STAMP="$(date +%Y%m%d-%H%M%S 2>/dev/null || echo unknown-time)"
 CLOCK_NOTE="relogio do sistema aparentemente valido"
