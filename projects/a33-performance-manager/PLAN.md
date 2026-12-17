@@ -1,7 +1,7 @@
 # Plano de voo — A33 Performance Manager
 
 **Última atualização:** 17/12/2026  
-**Estado:** monitoramento CPU/GPU, relatório expandido, benchmark GLES2 off-screen e laboratório de shaders implementados no código; compilação integrada #48 pendente de validação. Nenhuma função de overclock foi liberada.  
+**Estado:** monitoramento CPU/GPU, relatório expandido, benchmark GLES2 off-screen e laboratório de shaders implementados no código; compilação integrada #49 (ID 50181486544) aguardando runner/validação. Nenhuma função de overclock foi liberada.  
 **Branch:** `project/a33-performance-manager`  
 **Repositório de trabalho:** https://github.com/ddfilho2-art/ga36control/tree/project/a33-performance-manager  
 **Plano completo:** Biblioteca do ChatGPT, `PLANO_A33_PERFORMANCE_MANAGER.md`.
@@ -130,7 +130,7 @@
 - Scripts têm trava de execução com PID, recuperação de lock obsoleto, limpeza e reabertura automática do app. O relatório inclui caminho do resumo do benchmark e do último log de shaders.
 - Documentação criada/atualizada: README.md, docs/BENCHMARK-METHOD.md, docs/SHADER-LAB.md, docs/GPU-DVFS-READINESS.md.
 - Commits principais desta ampliação: f45b5c9 (monitor GPU), 4e0392e (Device Tree scan), 787c7be (fonte glmark2 surfaceless e pacote), 5946b34 (benchmark off-screen e validação Lima), 64ab597/152f243 (diagnóstico GP/PP e locks), 6b8d943 (telemetria devfreq opcional), mais ajustes de documentação e robustez.
-- Execução de CI mais recente: run #48, ID 50181266546, aguardando runner/execução na última consulta; sem jobs/artefatos disponíveis naquele momento. Artefatos antigos de builds #2–#4 não incluem todas estas mudanças e não devem ser instalados como pacote final.
+- Execução de CI mais recente: run #49, ID 50181486544, status pending; GitHub ainda não retornou jobs nem artefatos na última consulta. O run #48 foi sucedido pelas alterações posteriores de documentação. Artefatos antigos de builds #2–#4 não incluem todas estas mudanças e não devem ser instalados como pacote final.
 
 ### Situação e próximos passos
 1. CI: acompanhar exclusivamente a execução final do workflow integrada (run #48 ou a execução sucessora do commit mais recente), corrigir falhas com base nos logs e validar binário ARM32, dependências SDL2/ImGui e runtime Mesa/Lima.
