@@ -10,10 +10,11 @@ DATA="$APPDIR/glmark/share/glmark2"
 HOME_DIR="${HOME:-/home/player}"
 OUTDIR="$HOME_DIR/.local/share/a33-performance-manager/shader-diagnostics"
 LOCK="$APPDIR/.shader-diagnostic-running"
+LOCK_HELD=0
 mkdir -p "$OUTDIR" 2>/dev/null || true
 
 finish() {
-    rmdir "$LOCK" 2>/dev/null || true
+    [ "$LOCK_HELD" -eq 1 ] && rmdir "$LOCK" 2>/dev/null || true
     "$APPDIR/launch.sh" >/dev/null 2>&1 &
 }
 trap finish EXIT
@@ -25,6 +26,7 @@ if ! mkdir "$LOCK" 2>/dev/null; then
     echo "Diagnostico de shaders ja esta em execucao." > "$OUTDIR/already-running.txt"
     exit 0
 fi
+LOCK_HELD=1
 
 STAMP="$(date +%Y%m%d-%H%M%S 2>/dev/null || echo unknown-time)"
 case "$STAMP" in
