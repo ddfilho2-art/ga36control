@@ -17,9 +17,9 @@ A média, mediana, menor e maior pontuação são gravadas. Uma execução com m
 
 ## Baseline e comparação
 
-A primeira execução com 3/3 resultados válidos cria `benchmarks/glmark2-baseline.txt`. Cada execução posterior é comparada à média dessa baseline e registra variação percentual.
+A primeira execução com 3/3 resultados válidos cria `benchmarks/glmark2-baseline-<chave>.txt`. A chave combina versão do Mesa, versão do glmark2, versão do kernel e commit GoodLuckOS registrados no payload. Cada execução posterior da mesma combinação é comparada à média daquela baseline e registra variação percentual. Um novo stack cria uma baseline separada, evitando comparar builds diferentes.
 
-Recrie a baseline somente depois de uma mudança deliberada do stack gráfico (por exemplo, nova compilação Mesa/kernel). Não compare pontuações de builds diferentes como se fossem um ajuste único de clock. O aplicativo ainda não oferece botão de apagar baseline; para reiniciar a referência, remova o arquivo de baseline manualmente na pasta de benchmarks.
+Recrie a baseline somente depois de uma mudança deliberada do stack gráfico (por exemplo, nova compilação Mesa/kernel). Não compare pontuações de builds diferentes como se fossem um ajuste único de clock. O aplicativo ainda não oferece botão de apagar baseline; para reiniciar a referência de um stack, remova o arquivo `glmark2-baseline-<chave>.txt` correspondente na pasta de benchmarks.
 
 ## Arquivos
 
@@ -29,7 +29,7 @@ Pasta:
 Cada execução gera:
 - Um resumo `glmark2-*-summary.txt`.
 - Três logs individuais `glmark2-*-run1.log`, `run2.log`, `run3.log` (quando cada processo for iniciado).
-- Baseline da primeira execução completa `glmark2-baseline.txt`.
+- Baseline da primeira execução completa de cada stack `glmark2-baseline-<chave>.txt`.
 
 O relatório técnico do A33PM inclui o caminho do último resumo.
 
