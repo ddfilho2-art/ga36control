@@ -1,7 +1,7 @@
 # Plano de voo — A33 Performance Manager
 
 **Última atualização:** 17/12/2026  
-**Estado:** primeira compilação ARMv7 aprovada; revisão de empacotamento SDL2 em nova compilação.  
+**Estado:** monitoramento CPU/GPU, relatório expandido, benchmark GLES2 off-screen e laboratório de shaders implementados no código; compilação integrada #48 pendente de validação. Nenhuma função de overclock foi liberada.  
 **Branch:** `project/a33-performance-manager`  
 **Repositório de trabalho:** https://github.com/ddfilho2-art/ga36control/tree/project/a33-performance-manager  
 **Plano completo:** Biblioteca do ChatGPT, `PLANO_A33_PERFORMANCE_MANAGER.md`.
@@ -113,3 +113,29 @@
 4. Investigar a viabilidade do glmark2-es2 no Buildroot GoodLuckOS sem assumir backend EGL/GBM.
 5. Só depois desenvolver benchmark repetível com três execuções, média/mediana, condições registradas e histórico persistente.
 - Inspeção do `goodluck_defconfig` upstream confirmou Mesa3D + Lima, EGL, GLES, SDL2 KMSDRM e eudev. O suporte GBM é selecionado como dependência de EGL no Buildroot consultado; isso torna o flavor `glmark2-es2-drm` plausível, mas a confirmação final depende da resolução Kconfig e da compilação no mesmo Buildroot usado pelo GoodLuckOS. O teste deve rodar fora da janela A33PM para evitar disputa pelo DRM/KMS.
+
+
+### 17/12/2026 — Ampliação integrada: GPU, benchmark, shaders e diagnóstico elétrico
+- Analisado o relatório físico fornecido pelo usuário: GA36-MB A33, quatro Cortex-A7, kernel 7.3.8-dirty, CPUFreq cpufreq-dt 120–1.200 MHz, governor schedutil (também disponível performance), temperatura CPU 50,22 °C no momento da coleta e vdd-cpu reportado por sysfs como 1,32 V.
+- A mensagem Lima "_opp_set_regulators: no regulator (mali) found" foi mantida como pista, sem concluir que a GPU esteja sem alimentação ou que devfreq não exista. O relatório inicial não continha /sys/class/devfreq; a próxima coleta agora inclui seus dispositivos, governor, frequências, limites, estatísticas e campos opcionais de utilização/carga.
+- A aba GPU do A33PM agora monitora todos os dispositivos devfreq expostos pelo kernel. Exibe frequência atual, limites, lista de frequências, governor, frequência alvo, intervalo de amostragem, tempos/carga se o driver fornecer esses atributos e estatísticas de transição. Tudo somente leitura.
+- O relatório integrado e o coletor shell foram ampliados para incluir devfreq, DRM, clocks de debugfs e propriedades binárias do Device Tree relacionadas a GPU, OPP, reguladores, alimentação e clocks (operating-points-v2, opp-hz, opp-microvolt, mali-supply, gpu-supply, clocks, assigned-clock-rates, power-domains e outras). As propriedades são registradas em hexadecimal; nada é escrito no DTB.
+- Correção de RTC: quando o horário civil estiver em 1969/1970, o relatório usa identificador baseado em /proc/uptime e informa que o relógio não está ajustado.
+- Correção da escolha do benchmark: a documentação Mesa confirma que Lima é o renderer Mali-400 e não controla a saída de display; no Allwinner o display é separado (sun4i-drm) e a apresentação usa KMSRO. Evitado usar cegamente glmark2-es2-drm, que poderia medir ou selecionar a placa de display em vez do render node Lima.
+- O benchmark foi redesenhado para glmark2-es2-null, EGL surfaceless com FBO off-screen 640×480 e sem conector/swap DRM. O CI obtém fonte glmark2 fixada no commit upstream 22c527cb0556f3a1ac4445aaa52cc532760928d5 (inclui o backend null/surfaceless), pois o pacote Buildroot GoodLuckOS usa glmark2 2023.01, anterior a esse backend.
+- O script de benchmark fecha temporariamente o A33PM para isolar a carga, força EGL_PLATFORM=surfaceless e MESA_LOADER_DRIVER_OVERRIDE=lima, executa três rodadas e só aceita cada nota se: retorno do processo for zero, existir glmark2 Score numérico e GL_RENDERER identificar Lima/Mali-4xx. Renderer de software, outro driver, falha EGL ou rodada incompleta são rejeitados; não criam/atualizam baseline.
+- A primeira execução válida (3/3) cria baseline automaticamente. Chave da baseline combina Mesa, glmark2, commit upstream glmark2, kernel e commit GoodLuckOS. Execuções posteriores do mesmo stack registram média, mediana, mínimo, máximo e variação percentual. Builds diferentes usam baselines separadas.
+- O workflow de CI clona o GoodLuckOS, fixa e verifica fonte glmark2, injeta temporariamente o flavor null-glesv2 no pacote Buildroot, compila para ARMv7, empacota runtime Mesa/Lima e dependências ELF em pasta própria glmark/ (não substitui as bibliotecas SDL2/ImGui do A33PM), registra versões, commits e hashes e valida a sintaxe dos scripts antes da compilação longa.
+- Aba Shaders criada: executa o glmark2 off-screen com LIMA_DEBUG=gp,pp,shaderdb, salva log completo e reabre a interface. Flags não ficam persistidas; LIMA_PPIR_FORCE_SPILLING não é habilitada. Log de diagnóstico não é considerado benchmark.
+- Scripts têm trava de execução com PID, recuperação de lock obsoleto, limpeza e reabertura automática do app. O relatório inclui caminho do resumo do benchmark e do último log de shaders.
+- Documentação criada/atualizada: README.md, docs/BENCHMARK-METHOD.md, docs/SHADER-LAB.md, docs/GPU-DVFS-READINESS.md.
+- Commits principais desta ampliação: f45b5c9 (monitor GPU), 4e0392e (Device Tree scan), 787c7be (fonte glmark2 surfaceless e pacote), 5946b34 (benchmark off-screen e validação Lima), 64ab597/152f243 (diagnóstico GP/PP e locks), 6b8d943 (telemetria devfreq opcional), mais ajustes de documentação e robustez.
+- Execução de CI mais recente: run #48, ID 50181266546, aguardando runner/execução na última consulta; sem jobs/artefatos disponíveis naquele momento. Artefatos antigos de builds #2–#4 não incluem todas estas mudanças e não devem ser instalados como pacote final.
+
+### Situação e próximos passos
+1. CI: acompanhar exclusivamente a execução final do workflow integrada (run #48 ou a execução sucessora do commit mais recente), corrigir falhas com base nos logs e validar binário ARM32, dependências SDL2/ImGui e runtime Mesa/Lima.
+2. Pacote final: inspecionar conteúdo e SHA-256 do HOME overlay antes de orientar qualquer instalação.
+3. Ação manual do usuário, somente depois do pacote aprovado: no microSD experimental de 256 GB, fazer backup da .local, mesclar o overlay .local sem apagar a pasta inteira e preservar o Panel 1.
+4. Validação no GA36: abrir A33PM, gerar novo relatório e conferir devfreq/OPP/reguladores/clocks; executar benchmark; encaminhar resumo e logs; executar captura GP/PP apenas depois de conferir o benchmark normal.
+5. Trabalho Mesa/GPIR/PPIR: não aplicar otimizações ao compilador sem os logs reais e um caso reproduzível; qualquer patch será isolado, comparado com baseline e validado visualmente nos jogos.
+6. Controle CPU/GPU e overclock: permanece bloqueado. Não alterar frequência, governor, tensão, OPP, Device Tree, kernel, PLL/CCU ou MMIO. A liberação dependerá de identificação elétrica/OPPs/limites térmicos e estabilidade na GA36-MB V1.2.
