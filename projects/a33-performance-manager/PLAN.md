@@ -53,3 +53,23 @@
 1. Acompanhar a segunda execução CI e confirmar que SDL2 foi empacotada.
 2. Baixar/inspecionar o overlay corrigido e validar hashes.
 3. Só então orientar instalação no microSD experimental de 256 GB e coleta do relatório CPUFreq/thermal/regulator/Device Tree.
+
+
+### 17/12/2026 — Build #2 aprovado e pacote validado estaticamente
+- Run #2 concluído com sucesso: https://github.com/ddfilho2-art/ga36control/actions/runs/49946312677
+- Commit do projeto: `3636cc4c0fb46a23f4e8a93f29369d0fd211343f`; commit GoodLuckOS usado no build: `4598a3f911a5db88f2579b317db30e7d1064ebec`.
+- Artefato GitHub Actions `A33-Performance-Manager-HOME`, ID `17070352710`, tamanho 1.675.056 bytes, validade até 16/01/2027.
+- SHA-256 do ZIP externo: `4d37e9ab0b2f8225f62a9e224961e4d14d9a300c0ef33f52561bbe8d6df447a6`. SHA-256 do ZIP HOME interno: `ec26bca1af860405877645da0ff64ea64d395c8d18495c6864353f9d167f3bde`.
+- Inspeção do conteúdo confirmou executável ARM ELF32 EABI5 hard-float/PIE; SDL2 (versão 2.32.10) e libimgui incluídas no overlay, além do lançador, menu Puppy, coletor read-only e LEIA-ME.
+- Dependências dinâmicas da SDL2 empacotada: libc, libm e loader ARM. O lançador inclui o diretório local de bibliotecas em LD_LIBRARY_PATH; libimgui depende da SDL2 local.
+- Revisão do coletor confirmou leitura de /proc e /sys, incluindo CPUFreq, thermal, regulators e Device Tree; não contém escrita nessas interfaces nem mudanças de boot.
+- **Build #2 aprovado para teste inicial de instalação/abertura/diagnóstico**, não para overclock. A execução real no GA36 ainda é necessária para validar interface gráfica e disponibilidade de bibliotecas/carregamento SDL no ambiente.
+- Instrução de segurança mantida: usar exclusivamente o microSD experimental de 256 GB; preservar o cartão Panel 1 funcional. Mesclar a pasta `.local` na HOME, sem apagar/substituir a pasta inteira.
+- O artefato #1 permanece reprovado para instalação por ausência de SDL2.
+- Cópia local completa do plano deve ser sincronizada com a Biblioteca quando o limite temporário de upload permitir.
+
+### Próxima movimentação
+1. Preparar instrução simples de instalação do overlay #2 no cartão experimental, mantendo backup da pasta `.local`.
+2. Após boot, abrir System > A33 Performance Manager e verificar se a janela aparece sem erro.
+3. Executar `collect-a33-oc-report.sh` e obter o relatório para identificar CPUFreq/OPP, thermal, reguladores, PMIC e Device Tree expostos.
+4. Só após análise do relatório, definir o próximo passo de diagnóstico; nenhuma alteração de frequência/tensão nesta fase.
