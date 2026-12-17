@@ -70,8 +70,8 @@ apply_profile_env() {
     profile=$1
     case "$profile" in
         lima|softpipe|softpipe-llvm|llvmpipe)
-            if [ -n "$LD_LIBRARY_PATH" ]; then
-                export LD_LIBRARY_PATH="$LIBDIR:$LD_LIBRARY_PATH"
+            if [ -n "${LD_LIBRARY_PATH:-}" ]; then
+                export LD_LIBRARY_PATH="$LIBDIR:${LD_LIBRARY_PATH}"
             else
                 export LD_LIBRARY_PATH="$LIBDIR"
             fi
