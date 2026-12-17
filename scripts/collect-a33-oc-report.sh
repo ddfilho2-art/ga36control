@@ -60,16 +60,34 @@ OUT="${1:-a33-oc-report-${STAMP}.txt}"
     done
     echo
     echo "=== DRM / GPU DEVICE ==="
-    for item in /sys/kernel/debug/dri/0/name /sys/class/drm/card0/device/uevent /sys/class/drm/card0/device/driver/module; do
+    for item in /sys/kernel/debug/dri/0/name /sys/class/drm/card0/device/uevent /sys/class/drm/card0/device/driver/module /sys/kernel/debug/clk/clk_summary; do
         [ -r "$item" ] || continue
         echo "[$item]"
         cat "$item" 2>&1
     done
     echo
+    echo "=== DEVICE TREE GPU / OPP / REGULATOR / CLOCK PROPERTIES (HEX) ==="
+    DT_ROOT="/sys/firmware/devicetree/base"
+    if [ -d "$DT_ROOT" ] && command -v find >/dev/null 2>&1 && command -v od >/dev/null 2>&1; then
+        find "$DT_ROOT" -type f \\( \
+            -path '*/gpu*/*' -o -path '*/opp*/*' -o -path '*/regulator*/*' -o \
+            -name operating-points-v2 -o -name opp-hz -o -name opp-microvolt -o \
+            -name mali-supply -o -name gpu-supply -o -name vdd-supply -o \
+            -name clock-names -o -name clocks -o -name assigned-clocks -o \
+            -name assigned-clock-rates \\) -print 2>/dev/null | while IFS= read -r property; do
+                echo "-- $property"
+                od -An -v -tx1 -N128 "$property" 2>/dev/null || true
+            done
+    else
+        echo "find/od ou Device Tree indisponivel"
+    fi
+    echo
     echo "=== BENCHMARK TOOL AVAILABILITY ==="
     for tool in glmark2-es2-drm glmark2-es2 glmark2; do
         command -v "$tool" 2>/dev/null || true
     done
+    APPDIR="/home/player/.local/share/a33-performance-manager"
+    [ -x "$APPDIR/glmark/bin/glmark2-es2-drm" ] && echo "$APPDIR/glmark/bin/glmark2-es2-drm (bundled)"
     echo
     echo "=== THERMAL ZONES ==="
     for zone in /sys/class/thermal/thermal_zone*; do
