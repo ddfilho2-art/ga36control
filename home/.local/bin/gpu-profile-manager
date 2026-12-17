@@ -182,7 +182,7 @@ session_env() {
             fallback=$last_good
             if [ "$fallback" = "$candidate" ] || ! (probe_profile "$fallback"); then
                 fallback=lima
-                if [ "$fallback" = "$candidate" ] || ! probe_profile "$fallback"; then
+                if [ "$fallback" = "$candidate" ] || ! (probe_profile "$fallback"); then
                     fallback=system-default
                 fi
             fi
