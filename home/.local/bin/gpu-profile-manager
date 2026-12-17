@@ -1,0 +1,201 @@
+#!/bin/sh
+# GA36 GPU profile manager. POSIX sh; configuration is parsed as data, never sourced.
+set -eu
+
+HOME_DIR=$HOME
+[ -n "$HOME_DIR" ] || HOME_DIR=/home/player
+BASE="$HOME_DIR/.local/share/ga36-control-center"
+STATE="$BASE/gpu-profile.conf"
+PREFIX=/opt/goodluckos-gpu/current
+LIBDIR="$PREFIX/usr/lib"
+PROBE="$PREFIX/usr/bin/egl-gles-probe"
+BOOT_MARKER=/tmp/ga36-gpu-profile-initialized
+mkdir -p "$BASE" 2>/dev/null || true
+
+selected=lima
+active=unknown
+last_good=lima
+last_error=
+
+read_state() {
+    [ -r "$STATE" ] || return 0
+    while IFS='=' read -r key val; do
+        case "$key" in
+            selected_profile) case "$val" in lima|softpipe|softpipe-llvm|llvmpipe) selected=$val ;; esac ;;
+            active_profile) case "$val" in lima|softpipe|softpipe-llvm|llvmpipe|system-default|unknown) active=$val ;; esac ;;
+            last_good_profile) case "$val" in lima|softpipe|softpipe-llvm|llvmpipe) last_good=$val ;; esac ;;
+            last_error) last_error=$val ;;
+        esac
+    done < "$STATE"
+}
+
+write_state() {
+    umask 077
+    mkdir -p "$BASE"
+    tmp="$STATE.tmp.$$"
+    {
+        printf 'schema_version=1\n'
+        printf 'selected_profile=%s\n' "$selected"
+        printf 'active_profile=%s\n' "$active"
+        printf 'last_good_profile=%s\n' "$last_good"
+        printf 'last_error=%s\n' "$last_error"
+    } > "$tmp"
+    chmod 600 "$tmp"
+    mv -f "$tmp" "$STATE"
+}
+
+overlay_ready() {
+    [ -x "$PROBE" ] && [ -s "$LIBDIR/libgallium-26.2.8.so" ] && [ -d "$LIBDIR/gbm" ]
+}
+
+profile_available() {
+    case "$1" in
+        lima|softpipe) overlay_ready ;;
+        softpipe-llvm) [ -f "$PREFIX/usr/share/goodluckos-gpu/features/softpipe-llvm" ] ;;
+        llvmpipe) [ -f "$PREFIX/usr/share/goodluckos-gpu/features/llvmpipe" ] ;;
+        *) return 1 ;;
+    esac
+}
+
+apply_profile_env() {
+    profile=$1
+    case "$profile" in
+        lima|softpipe|softpipe-llvm|llvmpipe)
+            if [ -n "$LD_LIBRARY_PATH" ]; then
+                export LD_LIBRARY_PATH="$LIBDIR:$LD_LIBRARY_PATH"
+            else
+                export LD_LIBRARY_PATH="$LIBDIR"
+            fi
+            export GBM_BACKENDS_PATH="$LIBDIR/gbm"
+            export MESA_SHADER_CACHE_DIR="$HOME_DIR/.cache/goodluckos-mesa"
+            export MESA_SHADER_CACHE_MAX_SIZE=32M
+            ;;
+    esac
+    case "$profile" in
+        lima)
+            export GALLIUM_DRIVER=lima
+            unset LIBGL_ALWAYS_SOFTWARE SOFTPIPE_USE_LLVM
+            ;;
+        softpipe)
+            export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=softpipe
+            unset SOFTPIPE_USE_LLVM
+            ;;
+        softpipe-llvm)
+            export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=softpipe SOFTPIPE_USE_LLVM=1
+            ;;
+        llvmpipe)
+            export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe
+            unset SOFTPIPE_USE_LLVM
+            ;;
+        system-default)
+            unset GALLIUM_DRIVER LIBGL_ALWAYS_SOFTWARE SOFTPIPE_USE_LLVM
+            unset GBM_BACKENDS_PATH MESA_SHADER_CACHE_DIR MESA_SHADER_CACHE_MAX_SIZE
+            ;;
+    esac
+}
+
+probe_profile() {
+    profile=$1
+    profile_available "$profile" || return 1
+    apply_profile_env "$profile"
+    case "$profile" in
+        lima)
+            for node in /dev/dri/renderD* /dev/dri/card*; do
+                [ -e "$node" ] || continue
+                if "$PROBE" --gbm "$node" --es2 --expect-renderer Mali400 >/dev/null 2>&1; then
+                    return 0
+                fi
+            done
+            return 1
+            ;;
+        softpipe)
+            "$PROBE" --surfaceless --es2 --expect-renderer softpipe >/dev/null 2>&1
+            ;;
+        softpipe-llvm)
+            "$PROBE" --surfaceless --es2 --expect-renderer softpipe >/dev/null 2>&1
+            ;;
+        llvmpipe)
+            "$PROBE" --surfaceless --es2 --expect-renderer llvmpipe >/dev/null 2>&1
+            ;;
+    esac
+}
+
+emit_env() {
+    profile=$1
+    case "$profile" in
+        lima|softpipe|softpipe-llvm|llvmpipe)
+            printf 'export LD_LIBRARY_PATH="%s:$LD_LIBRARY_PATH"\n' "$LIBDIR"
+            printf 'export GBM_BACKENDS_PATH="%s/gbm"\n' "$LIBDIR"
+            printf 'export MESA_SHADER_CACHE_DIR="%s/.cache/goodluckos-mesa"\n' "$HOME_DIR"
+            printf 'export MESA_SHADER_CACHE_MAX_SIZE=32M\n'
+            ;;
+    esac
+    case "$profile" in
+        lima) printf 'export GALLIUM_DRIVER=lima\nunset LIBGL_ALWAYS_SOFTWARE SOFTPIPE_USE_LLVM\n' ;;
+        softpipe) printf 'export LIBGL_ALWAYS_SOFTWARE=1\nexport GALLIUM_DRIVER=softpipe\nunset SOFTPIPE_USE_LLVM\n' ;;
+        softpipe-llvm) printf 'export LIBGL_ALWAYS_SOFTWARE=1\nexport GALLIUM_DRIVER=softpipe\nexport SOFTPIPE_USE_LLVM=1\n' ;;
+        llvmpipe) printf 'export LIBGL_ALWAYS_SOFTWARE=1\nexport GALLIUM_DRIVER=llvmpipe\nunset SOFTPIPE_USE_LLVM\n' ;;
+        *) printf 'unset GALLIUM_DRIVER LIBGL_ALWAYS_SOFTWARE SOFTPIPE_USE_LLVM GBM_BACKENDS_PATH MESA_SHADER_CACHE_DIR MESA_SHADER_CACHE_MAX_SIZE\n' ;;
+    esac
+}
+
+session_env() {
+    read_state
+    if [ ! -f "$BOOT_MARKER" ]; then
+        candidate=$selected
+        last_error=
+        if probe_profile "$candidate"; then
+            active=$candidate
+            last_good=$candidate
+        else
+            last_error="preflight failed for $candidate"
+            fallback=$last_good
+            if [ "$fallback" = "$candidate" ] || ! probe_profile "$fallback"; then
+                fallback=lima
+                if [ "$fallback" = "$candidate" ] || ! probe_profile "$fallback"; then
+                    fallback=system-default
+                fi
+            fi
+            active=$fallback
+            if [ "$fallback" != system-default ]; then selected=$fallback; fi
+        fi
+        write_state
+        : > "$BOOT_MARKER"
+    fi
+    emit_env "$active"
+}
+
+show_status() {
+    read_state
+    pending=0
+    [ "$selected" = "$active" ] || pending=1
+    printf 'selected=%s\nactive=%s\nlast_good=%s\npending_reboot=%s\nlast_error=%s\n' "$selected" "$active" "$last_good" "$pending" "$last_error"
+    for p in lima softpipe softpipe-llvm llvmpipe; do
+        if profile_available "$p"; then ok=1; else ok=0; fi
+        printf 'available_%s=%s\n' "$p" "$ok"
+    done
+}
+
+select_profile() {
+    wanted=$1
+    case "$wanted" in lima|softpipe|softpipe-llvm|llvmpipe) ;; *) echo "Perfil desconhecido: $wanted" >&2; return 2 ;; esac
+    if ! profile_available "$wanted"; then
+        echo "Perfil $wanted indisponivel: dependencias/overlay ainda nao instalados." >&2
+        return 3
+    fi
+    read_state
+    selected=$wanted
+    last_error=
+    write_state
+    echo "Perfil selecionado: $wanted. Reinicializacao necessaria para aplicar."
+}
+
+cmd=status
+[ $# -eq 0 ] || cmd=$1
+case "$cmd" in
+    status) show_status ;;
+    select) [ $# -eq 2 ] || { echo "uso: $0 select {lima|softpipe|softpipe-llvm|llvmpipe}" >&2; exit 2; }; select_profile "$2" ;;
+    session-env) session_env ;;
+    available) [ $# -eq 2 ] && profile_available "$2" ;;
+    *) echo "uso: $0 {status|select ID|session-env|available ID}" >&2; exit 2 ;;
+esac
