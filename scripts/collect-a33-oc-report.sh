@@ -4,11 +4,20 @@
 set -u
 
 STAMP="$(date +%Y%m%d-%H%M%S 2>/dev/null || echo unknown-time)"
+CLOCK_NOTE="relogio do sistema aparentemente valido"
+case "$STAMP" in
+    1970*|1969*|unknown-time)
+        UPTIME="$(cut -d. -f1 /proc/uptime 2>/dev/null || echo desconhecido)"
+        STAMP="clock-unset-uptime-${UPTIME}"
+        CLOCK_NOTE="RELOGIO DO SISTEMA NAO AJUSTADO; identificador baseado no uptime, nao em data civil"
+        ;;
+esac
 OUT="${1:-a33-oc-report-${STAMP}.txt}"
 
 {
     echo "A33 PERFORMANCE MANAGER - READ-ONLY DIAGNOSTIC"
     echo "Generated: $STAMP"
+    echo "Clock status: $CLOCK_NOTE"
     echo
     echo "=== KERNEL / ARCHITECTURE ==="
     uname -a 2>&1
@@ -36,6 +45,30 @@ OUT="${1:-a33-oc-report-${STAMP}.txt}"
                 cat "$item" 2>&1
                 ;;
         esac
+    done
+    echo
+    echo "=== GPU DEVFREQ (READ-ONLY) ==="
+    for devfreq in /sys/class/devfreq/*; do
+        [ -d "$devfreq" ] || continue
+        echo "-- $devfreq"
+        for item in name governor cur_freq min_freq max_freq available_frequencies available_governors polling_interval target_freq trans_stat total_time busy_time; do
+            [ -r "$devfreq/$item" ] || continue
+            echo "[$item]"
+            cat "$devfreq/$item" 2>&1
+        done
+        [ -r "$devfreq/device/uevent" ] && { echo "[device/uevent]"; cat "$devfreq/device/uevent"; }
+    done
+    echo
+    echo "=== DRM / GPU DEVICE ==="
+    for item in /sys/kernel/debug/dri/0/name /sys/class/drm/card0/device/uevent /sys/class/drm/card0/device/driver/module; do
+        [ -r "$item" ] || continue
+        echo "[$item]"
+        cat "$item" 2>&1
+    done
+    echo
+    echo "=== BENCHMARK TOOL AVAILABILITY ==="
+    for tool in glmark2-es2-drm glmark2-es2 glmark2; do
+        command -v "$tool" 2>/dev/null || true
     done
     echo
     echo "=== THERMAL ZONES ==="
@@ -69,7 +102,7 @@ OUT="${1:-a33-oc-report-${STAMP}.txt}"
     echo
     echo "=== RELEVANT KERNEL MESSAGES (READ-ONLY) ==="
     if command -v dmesg >/dev/null 2>&1; then
-        dmesg 2>&1 | grep -iE 'cpufreq|opp|thermal|regulator|sun8i|a33|ccu|cpu.*clock' || true
+        dmesg 2>&1 | grep -iE 'cpufreq|devfreq|lima|mali|opp|thermal|regulator|sun8i|a33|ccu|gpu|cpu.*clock' || true
     else
         echo "dmesg unavailable"
     fi
