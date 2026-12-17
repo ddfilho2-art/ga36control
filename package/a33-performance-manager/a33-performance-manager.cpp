@@ -228,6 +228,23 @@ std::string formatDevfreq(const std::string& raw) {
     return buffer;
 }
 
+std::string formatDevfreqList(const std::string& raw) {
+    if (raw.empty()) return "Nao exposto pelo kernel";
+    std::istringstream input(raw);
+    std::ostringstream output;
+    long long hz = 0;
+    bool first = true;
+    while (input >> hz) {
+        if (!first) output << " | ";
+        if (hz > 0)
+            output << (hz / 1000000.0) << " MHz";
+        else
+            output << hz;
+        first = false;
+    }
+    return first ? raw : output.str();
+}
+
 void gpuPage(const std::vector<DevfreqDevice>& devices) {
     field("DRIVER DRM / GPU", readText("/sys/kernel/debug/dri/0/name"));
     field("DRIVER ASSOCIADO AO DISPOSITIVO", readText("/sys/class/drm/card0/device/uevent"));
@@ -242,7 +259,7 @@ void gpuPage(const std::vector<DevfreqDevice>& devices) {
         field("FREQUENCIA ATUAL", formatDevfreq(d.current));
         field("LIMITE MINIMO", formatDevfreq(d.minimum));
         field("LIMITE MAXIMO", formatDevfreq(d.maximum));
-        field("FREQUENCIAS DISPONIVEIS (Hz)", d.available);
+        field("FREQUENCIAS DISPONIVEIS", formatDevfreqList(d.available));
         field("GOVERNADORES DISPONIVEIS", d.availableGovernors);
         field("ESTATISTICAS DE TRANSICAO", d.status);
     }
@@ -413,10 +430,19 @@ std::string generateDiagnosticReport() {
     reportSection(out, "DEVICE TREE MODEL", "/sys/firmware/devicetree/base/model");
     reportSection(out, "DEVICE TREE COMPATIBLE", "/sys/firmware/devicetree/base/compatible");
     reportSection(out, "DRM / GPU", "/sys/kernel/debug/dri/0/name");
+    reportSection(out, "CLOCK SUMMARY (DEBUGFS)", "/sys/kernel/debug/clk/clk_summary");
     reportSection(out, "DRIVER GPU", "/sys/class/drm/card0/device/uevent");
     reportSection(out, "VERSAO KERNEL (PROC VERSION)", "/proc/version");
-    reportSection(out, "ULTIMO BENCHMARK", "/home/player/.local/share/a33-performance-manager/last-benchmark.txt");
-    reportSection(out, "ULTIMO DIAGNOSTICO DE SHADERS", "/home/player/.local/share/a33-performance-manager/last-shader-diagnostic.txt");
+    const std::string benchmarkPath = readText("/home/player/.local/share/a33-performance-manager/last-benchmark.txt");
+    if (!benchmarkPath.empty())
+        reportSection(out, "ULTIMO BENCHMARK - RESUMO", benchmarkPath);
+    else
+        out << "\\n=== ULTIMO BENCHMARK ===\\nNenhum benchmark executado.\\n";
+    const std::string shaderLogPath = readText("/home/player/.local/share/a33-performance-manager/last-shader-diagnostic.txt");
+    if (!shaderLogPath.empty())
+        reportSection(out, "ULTIMO DIAGNOSTICO DE SHADERS - LOG", shaderLogPath);
+    else
+        out << "\\n=== ULTIMO DIAGNOSTICO DE SHADERS ===\\nNenhuma captura executada.\\n";
     out << "\n=== FIM DO RELATORIO ===\n";
     out.close();
     return path;
