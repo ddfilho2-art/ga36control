@@ -10,10 +10,12 @@
 #include <dirent.h>
 #include <fstream>
 #include <ctime>
+#include <iomanip>
 #include <sstream>
 #include <string>
 #include <sys/utsname.h>
 #include <sys/types.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
 
@@ -370,6 +372,81 @@ void reportDirectory(std::ofstream& out, const std::string& root,
     closedir(dir);
 }
 
+bool containsToken(const std::string& value, const char* token) {
+    return value.find(token) != std::string::npos;
+}
+
+bool relevantDeviceTreeProperty(const std::string& name) {
+    return name == "operating-points-v2" ||
+           name == "opp-hz" ||
+           name == "opp-microvolt" ||
+           name == "opp-microvolt-L1" ||
+           name == "clock-names" ||
+           name == "clocks" ||
+           name == "assigned-clocks" ||
+           name == "assigned-clock-rates" ||
+           name == "mali-supply" ||
+           name == "gpu-supply" ||
+           name == "vdd-supply" ||
+           name == "regulator-name" ||
+           name == "regulator-min-microvolt" ||
+           name == "regulator-max-microvolt" ||
+           name == "phandle" ||
+           name == "compatible" ||
+           name == "status";
+}
+
+void reportDeviceTreeNode(std::ofstream& out, const std::string& path,
+                          const std::string& relative, unsigned int depth,
+                          bool relevantParent) {
+    if (depth > 8) return;
+    DIR* dir = opendir(path.c_str());
+    if (!dir) return;
+    struct dirent* entry = NULL;
+    while ((entry = readdir(dir)) != NULL) {
+        if (entry->d_name[0] == '.') continue;
+        const std::string name(entry->d_name);
+        const std::string child = path + "/" + name;
+        const std::string childRelative = relative.empty() ? name : relative + "/" + name;
+        struct stat st;
+        if (stat(child.c_str(), &st) != 0) continue;
+        if (S_ISDIR(st.st_mode)) {
+            const bool relevant = relevantParent ||
+                containsToken(name, "gpu") ||
+                containsToken(name, "opp") ||
+                containsToken(name, "regulator") ||
+                containsToken(name, "clock");
+            reportDeviceTreeNode(out, child, childRelative, depth + 1, relevant);
+            continue;
+        }
+        if (!relevantParent && !relevantDeviceTreeProperty(name)) continue;
+        std::ifstream property(child.c_str(), std::ios::in | std::ios::binary);
+        if (!property) continue;
+        unsigned char bytes[128];
+        property.read(reinterpret_cast<char*>(bytes), sizeof(bytes));
+        const std::streamsize count = property.gcount();
+        if (count <= 0) continue;
+        out << childRelative << " [hex]";
+        for (std::streamsize i = 0; i < count; ++i)
+            out << " " << std::hex << std::setw(2) << std::setfill('0')
+                << static_cast<unsigned int>(bytes[i]);
+        out << std::dec << std::setfill(' ') << "\\n";
+        if (count == static_cast<std::streamsize>(sizeof(bytes)))
+            out << "  [truncated at 128 bytes]\\n";
+    }
+    closedir(dir);
+}
+
+void reportDeviceTreeGpuProperties(std::ofstream& out) {
+    out << "\\n=== DEVICE TREE GPU / OPP / REGULATOR / CLOCK PROPERTIES (HEX) ===\\n";
+    const std::string root = "/sys/firmware/devicetree/base";
+    if (access(root.c_str(), R_OK) != 0) {
+        out << "Device Tree nao acessivel.\\n";
+        return;
+    }
+    reportDeviceTreeNode(out, root, "", 0, false);
+}
+
 std::string generateDiagnosticReport() {
     const char* homeEnv = std::getenv("HOME");
     std::string directory = (homeEnv && homeEnv[0]) ? homeEnv : "/tmp";
@@ -429,6 +506,7 @@ std::string generateDiagnosticReport() {
     });
     reportSection(out, "DEVICE TREE MODEL", "/sys/firmware/devicetree/base/model");
     reportSection(out, "DEVICE TREE COMPATIBLE", "/sys/firmware/devicetree/base/compatible");
+    reportDeviceTreeGpuProperties(out);
     reportSection(out, "DRM / GPU", "/sys/kernel/debug/dri/0/name");
     reportSection(out, "CLOCK SUMMARY (DEBUGFS)", "/sys/kernel/debug/clk/clk_summary");
     reportSection(out, "DRIVER GPU", "/sys/class/drm/card0/device/uevent");
