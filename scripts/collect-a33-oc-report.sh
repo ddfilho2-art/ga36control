@@ -87,7 +87,8 @@ OUT="${1:-a33-oc-report-${STAMP}.txt}"
         command -v "$tool" 2>/dev/null || true
     done
     APPDIR="/home/player/.local/share/a33-performance-manager"
-    [ -x "$APPDIR/glmark/bin/glmark2-es2-drm" ] && echo "$APPDIR/glmark/bin/glmark2-es2-drm (bundled)"
+    [ -x "$APPDIR/glmark/bin/glmark2-es2-null" ] && echo "$APPDIR/glmark/bin/glmark2-es2-null (EGL surfaceless, bundled)"
+    [ -x "$APPDIR/glmark/bin/glmark2-es2-drm" ] && echo "$APPDIR/glmark/bin/glmark2-es2-drm (display/KMS backend, not used for Lima score)"
     echo
     echo "=== THERMAL ZONES ==="
     for zone in /sys/class/thermal/thermal_zone*; do
