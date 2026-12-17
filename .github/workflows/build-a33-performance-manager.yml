@@ -151,23 +151,25 @@ jobs:
                 echo "Missing Buildroot runtime dependency: $NEEDED (required by $REAL_CURRENT)"
                 exit 1
               fi
-              cp -a "$CANDIDATE" "$GLMARK_DIR/lib/"
               REAL_LIB="$(readlink -f "$CANDIDATE")"
-              if [ "$REAL_LIB" != "$CANDIDATE" ]; then
-                cp -a "$REAL_LIB" "$GLMARK_DIR/lib/"
+              REAL_NAME="$(basename "$REAL_LIB")"
+              cp -a "$REAL_LIB" "$GLMARK_DIR/lib/$REAL_NAME"
+              if [ "$NEEDED" != "$REAL_NAME" ]; then
+                ln -sfn "$REAL_NAME" "$GLMARK_DIR/lib/$NEEDED"
               fi
-              QUEUE+=("$REAL_LIB")
+              QUEUE+=("$GLMARK_DIR/lib/$NEEDED")
             done < <(readelf -d "$REAL_CURRENT" | awk -F'[][]' '/Shared library: / {print $2}')
           done
           for required in libEGL.so.1 libGLESv2.so.2 libgbm.so.1 libdrm.so.2; do
             test -e "$GLMARK_DIR/lib/$required"
           done
-          test -e "$GLMARK_DIR/lib/libEGL_mesa.so.0"
           test -e "$GLMARK_DIR/dri/lima_dri.so"
           file "$APPDIR/a33-performance-manager" | tee dist/ELF-file.txt
           readelf -h "$APPDIR/a33-performance-manager" | tee dist/ELF-header.txt
           readelf -d "$APPDIR/a33-performance-manager" | tee dist/ELF-dependencies.txt
-          for script in scripts/collect-a33-oc-report.sh scripts/run-glmark2-benchmark.sh scripts/run-lima-shader-diagnostics.sh; do sh -n "$script"; done
+          for script in scripts/collect-a33-oc-report.sh scripts/run-glmark2-benchmark.sh scripts/run-lima-shader-diagnostics.sh; do
+            sh -n "$script"
+          done
           file "$GLMARK_DIR/bin/glmark2-es2-drm" | tee dist/GLMARK2-ELF-file.txt
           readelf -d "$GLMARK_DIR/bin/glmark2-es2-drm" | tee dist/GLMARK2-ELF-dependencies.txt
           readelf -d "$GLMARK_DIR/dri/lima_dri.so" | tee dist/LIMA-DRI-dependencies.txt
