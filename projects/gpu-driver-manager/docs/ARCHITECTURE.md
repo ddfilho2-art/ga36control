@@ -33,7 +33,7 @@ A implementação deve preservar atomicidade e permissões restritas. Não inter
 
 ### Softpipe + LLVM
 - GALLIUM_DRIVER=softpipe
-- SOFTPIPE_USE_LLVM=1
+- SOFTPIPE_DEBUG=use_llvm
 - Requer Mesa compilado com LLVM habilitado e suporte verificado na versão exata.
 
 ### LLVMpipe
@@ -43,12 +43,16 @@ A implementação deve preservar atomicidade e permissões restritas. Não inter
 
 As variáveis acima são ponto de partida. O helper deve limpar variáveis incompatíveis herdadas antes de exportar o perfil final.
 
+## Perfil de recuperação
+- system-default: remove os overrides GALLIUM_DRIVER, LIBGL_ALWAYS_SOFTWARE, SOFTPIPE_DEBUG, GBM_BACKENDS_PATH e LIBGL_DRIVERS_PATH, deixando o GoodLuckOS usar o driver configurado originalmente.
+- Esse perfil fica sempre disponível e também é usado automaticamente se o último perfil funcional e Lima falharem no preflight.
+
 ## Cadeia de inicialização
 O GoodLuckOS usa o supervisor /usr/local/bin/appctl; no caminho de spawn, executa:
 ~~~sh
 su -l -s /bin/sh player -c "$command"
 ~~~
-Isso pode permitir um ponto único de configuração por sessão de login. Antes de usar ~/.profile, /etc/profile ou /etc/profile.d, confirmar a implementação BusyBox su, o shell configurado e os arquivos realmente carregados. A aplicação deve preferir uma integração HOME reversível, sem editar appctl nem os launchers dos emuladores.
+O inventário estático confirmou CONFIG_READPROFILE=y no BusyBox, su -l e a leitura de perfil de login. O Control Center instala um hook reversível em ~/.profile, que chama o gerenciador uma vez por boot, registra o preflight em HOME e exporta o ambiente para os processos de login. O runtime no A33 ainda precisa comprovar a propagação efetiva até o processo do emulador.
 
 ## Preflight e fallback
 1. Ler a seleção como dado, validar ID na whitelist.
@@ -85,3 +89,14 @@ A compilação Mesa existente tem -Dllvm=disabled. Criar outra variante/saída p
 - Instalar ou atualizar kernel, firmware, módulos DRM ou Device Tree.
 - Substituir /usr/lib, RetroArch ou emuladores.
 - Exibir perfis que ainda não passaram no preflight ARM.
+
+
+## Implementação atual — GDM-004
+- CLI em HOME: gpu-profile-manager.
+- Estado: ~/.local/share/ga36-control-center/gpu-profile.conf; escrita atômica e permissões 0600.
+- Hook de login: ~/.profile, com bloco gerenciado e backup .profile.gpu-driver-manager.bak; remoção pelo uninstall-gpu-profile-hook.sh.
+- Marcador de primeira ativação por boot: /tmp/ga36-gpu-profile-initialized.
+- Relatório de preflight: ~/.local/share/ga36-control-center/reports/gpu-profile-preflight.log.
+- Preflight isolado em subshell para que variáveis de um perfil que falhou não contaminem o fallback.
+- Perfis LLVM permanecem bloqueados por feature markers; Softpipe LLVM usa SOFTPIPE_DEBUG=use_llvm na versão atual do Mesa, mas só pode ser ativado depois de compilar Mesa com LLVM.
+- CI testa seleção, disponibilidade, fallback para Softpipe e recuperação system-default.
