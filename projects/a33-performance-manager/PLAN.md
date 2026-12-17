@@ -83,3 +83,13 @@
 - Verificações: `bash -n` passou; os sete arquivos do payload passaram no SHA-256; execução sem cartão anexado encerrou com segurança (código 2, nenhuma cópia).
 - ZIP do instalador SHA-256: `80e6203522dcb0251b5149c4f30afc745d7594e1e5f9bac2e50248b4ae1f6f37`.
 - Limitação: ainda não testado com o microSD físico montado. O cartão precisa estar anexado ao Ubuntu/WSL via usbipd. O teste real da instalação e da interface no console continua pendente.
+
+
+### 17/12/2026 — Relatorio tecnico integrado a interface (correcao solicitada no teste fisico)
+- O primeiro teste fisico confirmou que o A33 Performance Manager abre no GA36, mas o procedimento externo do coletor por terminal falhou por divergencia de caminho/nome de usuario.
+- Decisao: eliminar a dependencia do terminal para a coleta principal. Adicionada a aba **Relatorio** no proprio aplicativo, com botao **GERAR RELATORIO TECNICO**.
+- O relatorio e gravado automaticamente em `$HOME/a33-oc-report-AAAAMMDD-HHMMSS.txt`; se HOME nao estiver gravavel, usa `/tmp`. O caminho final e exibido na tela.
+- Coleta somente de leitura: cpuinfo, cmdline, meminfo, CPUFreq/policies, sensores termicos, reguladores, Device Tree e metadados DRM/GPU disponiveis.
+- Alteracao de codigo commitada em `7469f784b068c4c63ee36fb9077224de5c76533d`; instrucoes do pacote atualizadas em `229714fa0fcb2832d5db574bf39daf0e71cfec5e`.
+- **Pendente:** executar Build #3, revisar logs/artefato, instalar a nova versao por cima da atual no microSD experimental e validar o botao/arquivo no console. Build #2 continua instalado e funcional; nao e necessario desinstala-lo.
+- Nenhum controle de frequencia/tensao foi adicionado. Nenhuma escrita em sysfs, Device Tree, boot ou kernel.
