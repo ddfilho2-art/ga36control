@@ -88,6 +88,17 @@ jobs:
               test -x /src/out/target/usr/bin/glmark2-es2-drm
               test -d /src/out/target/usr/share/glmark2
               test -f /src/out/target/usr/lib/dri/lima_dri.so
+              MESA_VERSION="$(sed -n 's/^MESA3D_VERSION = //p' /src/buildroot/package/mesa3d/mesa3d.mk | head -n 1)"
+              GLMARK2_VERSION="$(sed -n 's/^GLMARK2_VERSION = //p' /src/buildroot/package/glmark2/glmark2.mk | head -n 1)"
+              BUILDROOT_SHA="$(git -C /src/buildroot rev-parse HEAD)"
+              {
+                echo "Buildroot commit: $BUILDROOT_SHA"
+                echo "Mesa version: ${MESA_VERSION:-unknown}"
+                echo "glmark2 version: ${GLMARK2_VERSION:-unknown}"
+                sha256sum /src/out/target/usr/bin/glmark2-es2-drm
+                sha256sum /src/out/target/usr/lib/dri/lima_dri.so
+              } > /src/out/a33pm-graphics-build-info.txt
+              test -s /src/out/a33pm-graphics-build-info.txt
             '
 
       - name: Assemble HOME overlay and inspect binary
@@ -118,6 +129,8 @@ jobs:
           # Keep these libraries out of APPDIR/lib so the SDL2 UI keeps using
           # the original GoodLuckOS graphics stack.
           install -m 0755 "$TARGET/usr/bin/glmark2-es2-drm" "$GLMARK_DIR/bin/glmark2-es2-drm"
+          install -m 0644 "$RUNNER_TEMP/a33pm-out/a33pm-graphics-build-info.txt" "$GLMARK_DIR/BUILD-INFO.txt"
+          echo "GoodLuckOS commit: $GOODLUCKOS_SHA" >> "$GLMARK_DIR/BUILD-INFO.txt"
           cp -a "$TARGET/usr/share/glmark2" "$GLMARK_DIR/share/"
           install -m 0644 "$TARGET/usr/lib/dri/lima_dri.so" "$GLMARK_DIR/dri/lima_dri.so"
           # Resolve the transitive shared-library closure for glmark2 and
@@ -236,5 +249,6 @@ jobs:
             dist/GLMARK2-ELF-dependencies.txt
             dist/LIMA-DRI-dependencies.txt
             dist/GLMARK2-RUNTIME-LIBRARIES.txt
+            dist/A33-Performance-Manager-HOME/.local/share/a33-performance-manager/glmark/BUILD-INFO.txt
           if-no-files-found: error
           retention-days: 30
