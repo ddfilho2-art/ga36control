@@ -73,3 +73,13 @@
 2. Após boot, abrir System > A33 Performance Manager e verificar se a janela aparece sem erro.
 3. Executar `collect-a33-oc-report.sh` e obter o relatório para identificar CPUFreq/OPP, thermal, reguladores, PMIC e Device Tree expostos.
 4. Só após análise do relatório, definir o próximo passo de diagnóstico; nenhuma alteração de frequência/tensão nesta fase.
+
+
+### 17/12/2026 — Instalador Windows para o primeiro teste do Build #2
+- Criado o kit local `A33PM_Instalador_Windows_Build2.zip` com instalador de duplo clique: `INSTALAR_A33PM.bat` → PowerShell → Ubuntu/WSL.
+- O script verifica o payload por SHA-256, procura automaticamente uma única partição `vfat` em disco de pelo menos 200 GB (cartão de 256 GB), tenta montá-la em `/mnt/ga36-home` e confirma dispositivo/partição antes de instalar.
+- Exige confirmação digitada `INSTALAR`; preserva a pasta `.local` e faz backup somente dos destinos A33PM que já existirem em `HOME/.a33pm-backup/<data-hora>/`.
+- Depois da cópia, confere hashes dos arquivos, grava `A33PM-INSTALACAO-RESULTADO.txt` e não escreve na partição Linux/boot nem altera kernel, DTB, CPUFreq, governor ou tensão.
+- Verificações: `bash -n` passou; os sete arquivos do payload passaram no SHA-256; execução sem cartão anexado encerrou com segurança (código 2, nenhuma cópia).
+- ZIP do instalador SHA-256: `80e6203522dcb0251b5149c4f30afc745d7594e1e5f9bac2e50248b4ae1f6f37`.
+- Limitação: ainda não testado com o microSD físico montado. O cartão precisa estar anexado ao Ubuntu/WSL via usbipd. O teste real da instalação e da interface no console continua pendente.
