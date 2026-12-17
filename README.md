@@ -17,13 +17,18 @@ O workflow clona o GoodLuckOS em uma pasta temporária, registra o nosso pacote 
 2. Abra a pasta `GA36-Control-Center-HOME` extraída.
 3. Copie a pasta `.local` para a raiz da partição `HOME` do microSD. Se já existir `.local`, mescle as pastas; não substitua nem apague o conteúdo existente.
 4. Ejete o cartão com segurança e ligue o console.
-5. No Puppy, abra **System → GA36 Control Center**.
+5. No Puppy, abra **System → GA36 Control Center**. Na primeira abertura, o programa instala automaticamente um hook reversível no `~/.profile` para ativar o perfil gráfico escolhido após o próximo reboot.
+6. Na aba **GPU**, selecione um perfil disponível e confirme a reinicialização.
 
 O registro usa o formato modular `.puppy`, carregado de `/home/player/.local/share/applications/`. O pacote leva também a versão de `libimgui.so` produzida pelo mesmo build, carregada apenas pelo lançador local; não substitui a biblioteca do sistema. Não depende de USB Network, SSH ou mudanças na instalação do Puppy.
 
-## Escopo da primeira versão
+## Seletor de renderizador gráfico
 
-O aplicativo é somente de leitura: lê `/proc`, `/sys`, informações de SDL e metadados padrão do Linux. Não modifica frequências, governadores, kernel, módulos, drivers de vídeo, energia ou configurações dos emuladores.
+A aba GPU inclui o seletor de perfis. A seleção é persistida em HOME e aplicada na próxima inicialização por um hook de login BusyBox ash. O hook é instalado automaticamente na primeira abertura do Control Center e pode ser removido com `sh ~/.local/bin/uninstall-gpu-profile-hook.sh`.
+
+Lima e Softpipe só ficam selecionáveis quando o overlay Mesa isolado estiver instalado. LLVMpipe e Softpipe+LLVM aparecem como indisponíveis até existir uma compilação LLVM ARMv7 validada. O gerenciador distingue perfil selecionado de perfil ativo e executa um preflight EGL/GLES na primeira sessão após o reboot, com fallback para o último perfil funcional.
+
+O seletor não altera kernel, módulos, firmware, boot, Device Tree, RetroArch global ou bibliotecas em `/usr/lib`. A configuração do usuário fica em HOME; as bibliotecas Mesa do experimento ficam isoladas em `/opt/goodluckos-gpu`.
 
 A página GPU informa inicialmente o driver DRM, backend/renderizador SDL, aceleração reportada pelo SDL e bibliotecas gráficas mapeadas no processo. A consulta direta de strings OpenGL/EGL e contadores de utilização depende de uma segunda etapa de instrumentação no dispositivo; esta versão não inventa esses valores.
 
