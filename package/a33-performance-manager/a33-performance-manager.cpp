@@ -385,7 +385,10 @@ bool relevantDeviceTreeProperty(const std::string& name) {
            name == "clocks" ||
            name == "assigned-clocks" ||
            name == "assigned-clock-rates" ||
+           name == "power-domains" ||
+           name == "resets" ||
            name == "mali-supply" ||
+           name == "vdd-gpu-supply" ||
            name == "gpu-supply" ||
            name == "vdd-supply" ||
            name == "regulator-name" ||
