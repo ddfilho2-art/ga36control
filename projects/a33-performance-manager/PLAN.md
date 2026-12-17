@@ -93,3 +93,21 @@
 - Alteracao de codigo commitada em `7469f784b068c4c63ee36fb9077224de5c76533d`; instrucoes do pacote atualizadas em `229714fa0fcb2832d5db574bf39daf0e71cfec5e`.
 - **Pendente:** executar Build #3, revisar logs/artefato, instalar a nova versao por cima da atual no microSD experimental e validar o botao/arquivo no console. Build #2 continua instalado e funcional; nao e necessario desinstala-lo.
 - Nenhum controle de frequencia/tensao foi adicionado. Nenhuma escrita em sysfs, Device Tree, boot ou kernel.
+
+### 17/12/2026 — Monitoramento GPU Lima/devfreq (somente leitura)
+- Revisados os dois builds acionados pela inclusão do relatório integrado: runs #3 (ID `50094655940`) e #4 (ID `50094677326`) concluíram com sucesso; ambos produziram artefatos HOME. O build #3 corresponde ao código do relatório integrado; o #4 recompilou após a atualização das instruções do pacote.
+- O relatório físico do GA36-MB confirmou `GA36-MB A33`, quatro Cortex-A7, CPUFreq `cpufreq-dt` de 120 a 1.200 MHz, sensor `cpu-thermal` a 50,22 °C no instante da coleta e regulador `vdd-cpu` reportando 1,32 V.
+- A mensagem Lima `_opp_set_regulators: no regulator (mali) found` foi reclassificada como pista, não prova de GPU sem alimentação ou ausência de devfreq. É necessário verificar diretamente `/sys/class/devfreq`, associação do dispositivo e interfaces DRM.
+- Commit `f45b5c934cb28362c15cd95f51f39c96bee346bb`: adicionada aba GPU ao A33PM, com leitura de dispositivos devfreq, governador, frequência atual, limites, frequências e governadores disponíveis, estatísticas de transição e identificação DRM disponível. Coleta atualizada para incluir devfreq e metadados GPU.
+- Commit `221a202767d81ec2c83d3b74ced4e621f93fe6df`: coletor shell também passou a registrar GPU devfreq, DRM, disponibilidade de glmark2 e avisar quando o relógio do sistema está em 1970; nesse caso, usa uptime como identificador, sem fingir que é data civil.
+- Toda a instrumentação permanece somente de leitura. Não escreve em sysfs, não muda clocks, governors, tensão, OPP, Device Tree ou kernel.
+- Run #5 será disparado pelo commit do coletor; aguardar conclusão e revisar logs/artefato antes de qualquer instalação.
+- Benchmark glmark2 ainda não foi integrado: a presença de um pacote Buildroot upstream não comprova que o defconfig GoodLuckOS tenha EGL/GLES/GBM/DRM/udev compatíveis nem que a variante DRM GLES2 funcione no ambiente gráfico do Puppy. A integração será feita após validar dependências e modo de execução sem conflito com a interface SDL2.
+- GPIR/PPIR continua em trilha de desenvolvimento Mesa separada; nenhuma flag de depuração será ativada automaticamente em uso normal.
+
+### Próximas movimentações
+1. Acompanhar run #5 e revisar o binário ARMv7, dependências e artefato HOME.
+2. Confirmar no console se a aba GPU encontra dispositivos em `/sys/class/devfreq`; gerar novo relatório pelo botão integrado.
+3. Com o resultado real, decidir se há OPP/devfreq ativo ou se o trabalho seguinte deve ser na configuração de kernel/Device Tree.
+4. Investigar a viabilidade do glmark2-es2 no Buildroot GoodLuckOS sem assumir backend EGL/GBM.
+5. Só depois desenvolver benchmark repetível com três execuções, média/mediana, condições registradas e histórico persistente.
