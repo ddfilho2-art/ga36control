@@ -2,10 +2,11 @@
 # GA36 GPU profile manager. POSIX sh; configuration is parsed as data, never sourced.
 set -eu
 
-HOME_DIR=$HOME
-[ -n "$HOME_DIR" ] || HOME_DIR=/home/player
+HOME_DIR=${HOME:-/home/player}
 BASE="$HOME_DIR/.local/share/ga36-control-center"
 STATE="$BASE/gpu-profile.conf"
+REPORT_DIR="$BASE/reports"
+REPORT="$REPORT_DIR/gpu-profile-preflight.log"
 PREFIX=/opt/goodluckos-gpu/current
 LIBDIR="$PREFIX/usr/lib"
 PROBE="$PREFIX/usr/bin/egl-gles-probe"
@@ -95,28 +96,47 @@ apply_profile_env() {
     esac
 }
 
+probe_one() {
+    label=$1
+    shift
+    printf '\n[%s] %s\n' "$(date 2>/dev/null || echo unknown-time)" "$label" >> "$REPORT"
+    if "$PROBE" "$@" >> "$REPORT" 2>&1; then
+        echo "PREFLIGHT_RESULT=PASS" >> "$REPORT"
+        return 0
+    else
+        rc=$?
+        echo "PREFLIGHT_RESULT=FAIL EXIT_CODE=$rc" >> "$REPORT"
+        return "$rc"
+    fi
+}
+
 probe_profile() {
     profile=$1
-    profile_available "$profile" || return 1
+    mkdir -p "$REPORT_DIR"
+    if ! profile_available "$profile"; then
+        echo "PROFILE_UNAVAILABLE=$profile" >> "$REPORT"
+        return 1
+    fi
     apply_profile_env "$profile"
     case "$profile" in
         lima)
             for node in /dev/dri/renderD* /dev/dri/card*; do
                 [ -e "$node" ] || continue
-                if "$PROBE" --gbm "$node" --es2 --expect-renderer Mali400 >/dev/null 2>&1; then
+                if probe_one "LIMA / $node" --gbm "$node" --es2 --expect-renderer Mali400; then
                     return 0
                 fi
             done
+            echo "PREFLIGHT_RESULT=FAIL NO_LIMA_DRM_NODE" >> "$REPORT"
             return 1
             ;;
         softpipe)
-            "$PROBE" --surfaceless --es2 --expect-renderer softpipe >/dev/null 2>&1
+            probe_one "SOFTPIPE / SURFACELESS" --surfaceless --es2 --expect-renderer softpipe
             ;;
         softpipe-llvm)
-            "$PROBE" --surfaceless --es2 --expect-renderer softpipe >/dev/null 2>&1
+            probe_one "SOFTPIPE+LLVM / SURFACELESS" --surfaceless --es2 --expect-renderer softpipe
             ;;
         llvmpipe)
-            "$PROBE" --surfaceless --es2 --expect-renderer llvmpipe >/dev/null 2>&1
+            probe_one "LLVMPIPE / SURFACELESS" --surfaceless --es2 --expect-renderer llvmpipe
             ;;
     esac
 }
@@ -144,7 +164,10 @@ emit_env() {
 session_env() {
     read_state
     if [ ! -f "$BOOT_MARKER" ]; then
+        mkdir -p "$REPORT_DIR"
+        printf '\n===== GPU PROFILE BOOT PREFLIGHT: %s =====\n' "$(date 2>/dev/null || echo unknown-time)" >> "$REPORT"
         candidate=$selected
+        echo "SELECTED_PROFILE=$candidate" >> "$REPORT"
         last_error=
         if [ "$candidate" = system-default ]; then
             active=system-default
@@ -153,6 +176,7 @@ session_env() {
             last_good=$candidate
         else
             last_error="preflight failed for $candidate"
+            echo "PROFILE_FAILED=$candidate" >> "$REPORT"
             fallback=$last_good
             if [ "$fallback" = "$candidate" ] || ! probe_profile "$fallback"; then
                 fallback=lima
@@ -162,7 +186,9 @@ session_env() {
             fi
             active=$fallback
             selected=$fallback
+            echo "FALLBACK_PROFILE=$fallback" >> "$REPORT"
         fi
+        echo "ACTIVE_PROFILE=$active" >> "$REPORT"
         write_state
         : > "$BOOT_MARKER"
     fi
@@ -173,7 +199,7 @@ show_status() {
     read_state
     pending=0
     [ "$selected" = "$active" ] || pending=1
-    printf 'selected=%s\nactive=%s\nlast_good=%s\npending_reboot=%s\nlast_error=%s\n' "$selected" "$active" "$last_good" "$pending" "$last_error"
+    printf 'selected=%s\nactive=%s\nlast_good=%s\npending_reboot=%s\nlast_error=%s\nreport=%s\n' "$selected" "$active" "$last_good" "$pending" "$last_error" "$REPORT"
     for p in lima softpipe softpipe-llvm llvmpipe; do
         if profile_available "$p"; then ok=1; else ok=0; fi
         printf 'available_%s=%s\n' "$p" "$ok"
