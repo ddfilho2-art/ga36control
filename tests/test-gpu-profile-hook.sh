@@ -52,4 +52,20 @@ sh "$HOME/.local/bin/uninstall-gpu-profile-hook.sh"
 [ -f "$HOME/.profile" ]
 [ ! -s "$HOME/.profile" ]
 
-echo "PASS: login hook install, idempotence, environment evaluation, uninstall and profile preservation"
+# A damaged marker pair must never cause the uninstaller to delete unrelated
+# lines from the user's profile, and the installer must refuse to append a
+# second managed block over an inconsistent one.
+printf 'USER_CONTENT_BEFORE\\n# BEGIN GA36 GPU DRIVER MANAGER\\nKEEP_THIS_LINE\\n' > "$HOME/.profile"
+cp "$HOME/.profile" "$TMP/corrupt-profile"
+if sh "$HOME/.local/bin/uninstall-gpu-profile-hook.sh"; then
+    echo "FAIL: uninstaller accepted an incomplete marker pair" >&2
+    exit 1
+fi
+cmp "$TMP/corrupt-profile" "$HOME/.profile"
+if sh "$HOME/.local/bin/install-gpu-profile-hook.sh"; then
+    echo "FAIL: installer accepted an incomplete marker pair" >&2
+    exit 1
+fi
+cmp "$TMP/corrupt-profile" "$HOME/.profile"
+
+echo "PASS: hook lifecycle, profile preservation and malformed-marker safety"
