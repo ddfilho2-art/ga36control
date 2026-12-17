@@ -250,7 +250,7 @@ std::string gpuProfileLabel(const std::string& id) {
     if(id=="softpipe")return "Softpipe (CPU)";
     if(id=="softpipe-llvm")return "Softpipe + LLVM (experimental)";
     if(id=="llvmpipe")return "LLVMpipe (CPU + LLVM JIT)";
-    if(id=="system-default")return "Sistema padrao";
+    if(id=="system-default")return "Driver padrao do GoodLuckOS";
     return id;
 }
 int gpuSelectProfile(const char* id) {
@@ -287,11 +287,12 @@ void gpuPage(const SDL_RendererInfo& ri) {
     value("DRIVER SELECIONADO",gpuProfileLabel(selected));
     value("DRIVER ATIVO DETECTADO",gpuProfileLabel(active));
     if(gpuStatusField(status,"last_error").size())value("ULTIMA FALHA / RECUPERACAO",gpuStatusField(status,"last_error"));
+    if(gpuStatusField(status,"report").size())value("LOG DO PRE-FLIGHT",gpuStatusField(status,"report"));
     ImGui::TextDisabled("Perfis disponiveis nesta instalacao:");
-    const char* ids[]={"lima","softpipe","llvmpipe","softpipe-llvm"};
-    for(size_t i=0;i<4;++i) {
+    const char* ids[]={"lima","softpipe","llvmpipe","softpipe-llvm","system-default"};
+    for(size_t i=0;i<5;++i) {
         const char* id=ids[i];
-        bool available=gpuProfileAvailable(status,id);
+        bool available=(std::string(id)=="system-default") || gpuProfileAvailable(status,id);
         ImGui::PushID(id);
         if(available) {
             std::string label=std::string("Selecionar: ")+gpuProfileLabel(id);
