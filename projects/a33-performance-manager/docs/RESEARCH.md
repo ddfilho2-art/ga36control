@@ -73,3 +73,14 @@ Fonte: https://github.com/realthunder/a33_lichee_tools/blob/master/pack/chips/su
 Uma discussão do kernel Linux de 2017 descreve OPPs de 1.104 e 1.200 MHz a 1,32 V para a placa Sinlinx SinA33. Ela menciona `cpu-supply` associado ao regulador e ajuste de tensão pelo CPUFreq. Também explica que pontos que exigem overvolting foram movidos para DTS específico da placa.
 
 Fonte: https://linux-sunxi.narkive.com/bk9naynl/patch-v4-0-8-add-thermal-throttling-to-allwinner-a33-soc
+
+
+## 8. GA36-MB — pista independente sobre PMIC (não confirmada para V1.2)
+
+Uma autópsia técnica independente do GA36-MB V1.1, publicada no repositório `madeiragab/darkos-ga36-port`, identifica o PMIC da revisão V1.1 como AXP22x. O documento também caracteriza a placa como A33 legacy sunxi, com kernel 3.4.39 e boot baseado em `script.bin`/boot.img. Isso é uma pista útil para orientar a identificação via software, mas **não comprova que a revisão V1.2 do usuário tenha o mesmo PMIC**, nem que o sistema GoodLuckOS atual use o mesmo kernel/boot stack.
+
+Fontes:
+- https://github.com/madeiragab/darkos-ga36-port/blob/main/README.en.md
+- https://github.com/madeiragab/darkos-ga36-port/blob/main/reference/autopsy/hardware.en.md
+
+**Plano de identificação sem abrir o console:** procurar nomes de reguladores, nós de alimentação CPU, dispositivos PMIC/I²C/RSB e drivers carregados nos sysfs/procfs e na árvore de dispositivos exportada pelo kernel. Se o PMIC não for exposto por software, registrar como desconhecido. Não inferir AXP22x só pela semelhança de placa/revisão.
