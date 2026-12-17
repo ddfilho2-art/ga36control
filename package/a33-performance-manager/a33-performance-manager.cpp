@@ -190,6 +190,11 @@ struct DevfreqDevice {
     std::string available;
     std::string availableGovernors;
     std::string status;
+    std::string busyTime;
+    std::string totalTime;
+    std::string load;
+    std::string target;
+    std::string pollingInterval;
 };
 
 std::vector<DevfreqDevice> readDevfreqDevices() {
@@ -210,6 +215,11 @@ std::vector<DevfreqDevice> readDevfreqDevices() {
         item.available = readText(item.path + "/available_frequencies");
         item.availableGovernors = readText(item.path + "/available_governors");
         item.status = readText(item.path + "/trans_stat");
+        item.busyTime = readText(item.path + "/busy_time");
+        item.totalTime = readText(item.path + "/total_time");
+        item.load = readText(item.path + "/load");
+        item.target = readText(item.path + "/target_freq");
+        item.pollingInterval = readText(item.path + "/polling_interval");
         devices.push_back(item);
     }
     closedir(dir);
@@ -263,6 +273,11 @@ void gpuPage(const std::vector<DevfreqDevice>& devices) {
         field("LIMITE MAXIMO", formatDevfreq(d.maximum));
         field("FREQUENCIAS DISPONIVEIS", formatDevfreqList(d.available));
         field("GOVERNADORES DISPONIVEIS", d.availableGovernors);
+        field("FREQUENCIA ALVO (SE EXPOSTA)", formatDevfreq(d.target));
+        field("INTERVALO DE AMOSTRAGEM (ms)", d.pollingInterval);
+        field("TEMPO OCUPADO (SE EXPOSTO)", d.busyTime);
+        field("TEMPO TOTAL (SE EXPOSTO)", d.totalTime);
+        field("CARGA (SE EXPOSTA)", d.load);
         field("ESTATISTICAS DE TRANSICAO", d.status);
     }
     ImGui::Separator();
@@ -499,7 +514,7 @@ std::string generateDiagnosticReport() {
     reportDirectory(out, "/sys/class/devfreq", {
         "name", "governor", "cur_freq", "min_freq", "max_freq",
         "available_frequencies", "available_governors", "polling_interval",
-        "target_freq", "trans_stat", "uevent"
+        "target_freq", "busy_time", "total_time", "load", "utilization", "trans_stat", "uevent"
     });
     reportSection(out, "DRM GPU NAME", "/sys/kernel/debug/dri/0/name");
     reportSection(out, "DRM CARD0 DEVICE", "/sys/class/drm/card0/device/uevent");
