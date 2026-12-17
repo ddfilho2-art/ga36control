@@ -24,6 +24,10 @@
 - Run #1: https://github.com/ddfilho2-art/ga36control/actions/runs/49934818870 — checkout do projeto, checkout GoodLuckOS upstream e registro do pacote concluídos; construção do contêiner Buildroot em execução na última consulta. Build ainda não aprovado.
 - `main` não foi alterada. A branch dedicada permanece o ambiente isolado.
 
+### Atualização da pesquisa — PMIC GA36-MB (pista, não confirmação)
+- Autópsia independente do GA36-MB V1.1 identifica PMIC AXP22x; a revisão do usuário é V1.2, portanto o componente não foi assumido. A identificação deve ser tentada por sysfs/procfs e metadados de dispositivos, sem abrir o console.
+- Referências adicionadas ao RESEARCH.md: madeiragab/darkos-ga36-port README e hardware autopsy.
+
 ### Atualização da pesquisa — SDK Allwinner
 - Identificada a tabela DVFS do SDK Allwinner A33 `a33_lichee_tools/pack/chips/sun8iw5p1/configs/y3/sys_config.fex`: 1.200 MHz normal; 1.344 MHz como `extremity_freq` para benchmark/demo com radiador a 1,46 V; 1.536 MHz a 1,50 V.
 - Interpretação registrada: precedente de BSP, não qualificação da GA36-MB. 1,46 V excede a faixa recomendada e 1,50 V coincide com o limite absoluto do datasheet; os valores ficam fora do escopo de controle da aplicação.
