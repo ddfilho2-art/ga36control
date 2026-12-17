@@ -43,7 +43,9 @@ jobs:
           sh -n home/.local/share/ga36-control-center/gpu-profile-login.sh
           sh -n home/.local/share/ga36-control-center/launch.sh
           sh -n tests/test-gpu-profile-manager.sh
+          sh -n tests/test-gpu-profile-hook.sh
           sh tests/test-gpu-profile-manager.sh home/.local/bin/gpu-profile-manager
+          sh tests/test-gpu-profile-hook.sh
 
       - name: Check out GoodLuckOS source
         env:
