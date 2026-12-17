@@ -13,6 +13,7 @@
 #include <sstream>
 #include <string>
 #include <sys/utsname.h>
+#include <sys/types.h>
 #include <unistd.h>
 #include <vector>
 
@@ -215,6 +216,8 @@ std::vector<DevfreqDevice> readDevfreqDevices() {
     return devices;
 }
 
+void field(const char* label, const std::string& value);
+
 std::string formatDevfreq(const std::string& raw) {
     if (raw.empty()) return "Nao exposto pelo kernel";
     char* end = NULL;
@@ -411,9 +414,86 @@ std::string generateDiagnosticReport() {
     reportSection(out, "DRM / GPU", "/sys/kernel/debug/dri/0/name");
     reportSection(out, "DRIVER GPU", "/sys/class/drm/card0/device/uevent");
     reportSection(out, "VERSAO SDL", "/proc/version");
+    reportSection(out, "ULTIMO BENCHMARK", "/home/player/.local/share/a33-performance-manager/last-benchmark.txt");
+    reportSection(out, "ULTIMO DIAGNOSTICO DE SHADERS", "/home/player/.local/share/a33-performance-manager/last-shader-diagnostic.txt");
     out << "\n=== FIM DO RELATORIO ===\n";
     out.close();
     return path;
+}
+
+std::string readPreview(const std::string& path, size_t limit) {
+    std::ifstream file(path.c_str(), std::ios::in | std::ios::binary);
+    if (!file) return "";
+    std::string data;
+    data.resize(limit);
+    file.read(&data[0], (std::streamsize)limit);
+    data.resize((size_t)file.gcount());
+    return trim(data);
+}
+
+bool launchExternalScript(const char* scriptName) {
+    const std::string path = std::string("/home/player/.local/share/a33-performance-manager/") + scriptName;
+    if (access(path.c_str(), X_OK) != 0) return false;
+    const pid_t child = fork();
+    if (child < 0) return false;
+    if (child == 0) {
+        setsid();
+        for (int fd = 0; fd < 256; ++fd) close(fd);
+        sleep(2);
+        execl("/bin/sh", "sh", path.c_str(), (char*)NULL);
+        _exit(127);
+    }
+    return true;
+}
+
+void benchmarkPage(bool& running) {
+    ImGui::TextWrapped("Benchmark OpenGL ES 2.0 / Lima usando glmark2 no backend DRM. O aplicativo sera fechado temporariamente para liberar a tela e o dispositivo DRM; ao terminar, ele sera aberto novamente.");
+    ImGui::Spacing();
+    if (ImGui::Button("EXECUTAR BENCHMARK 3 VEZES", ImVec2(-1, 42))) {
+        if (launchExternalScript("run-glmark2-benchmark.sh"))
+            running = false;
+        else
+            ImGui::OpenPopup("benchmark_start_error");
+    }
+    if (ImGui::BeginPopup("benchmark_start_error")) {
+        ImGui::TextWrapped("Nao foi possivel iniciar o script do benchmark. Verifique se o pacote completo foi instalado.");
+        ImGui::EndPopup();
+    }
+    ImGui::Separator();
+    const std::string marker = readText("/home/player/.local/share/a33-performance-manager/last-benchmark.txt");
+    field("ULTIMO RESULTADO", marker.empty() ? "Nenhum benchmark registrado." : marker);
+    const std::string summary = marker.empty() ? "" : readPreview(marker, 4096);
+    if (!summary.empty()) {
+        ImGui::BeginChild("benchmark_summary", ImVec2(0, 112), true);
+        ImGui::TextWrapped("%s", summary.c_str());
+        ImGui::EndChild();
+    }
+    ImGui::TextWrapped("Cada rodada usa a mesma resolucao 640x480 e swap-mode immediate. O resultado registra as tres pontuacoes, media, mediana, temperatura e identificacao do renderizador. Compare apenas execucoes feitas nas mesmas condicoes.");
+}
+
+void shaderPage(bool& running) {
+    ImGui::TextWrapped("Laboratorio de diagnostico do compilador de shaders Mesa Lima. Nenhuma flag de depuracao e ativada no uso normal.");
+    ImGui::Separator();
+    field("LIMA_DEBUG=gp", "Registra o resultado do compilador de shaders do Geometry Processor.");
+    field("LIMA_DEBUG=pp", "Registra o resultado do compilador de shaders do Pixel Processor.");
+    field("LIMA_DEBUG=shaderdb", "Registra informacoes dos shaders para analise de shader-db.");
+    field("LIMA_DEBUG=diskcache", "Registra diagnosticos do cache de shaders.");
+    field("LIMA_DEBUG=dump", "Gera lima.dump com comandos enviados a GPU; pode produzir arquivos grandes.");
+    field("LIMA_PPIR_FORCE_SPILLING=1", "Opcao experimental de desenvolvimento para forcar spilling no PPIR. Nao e uma opcao de desempenho para uso normal.");
+    ImGui::Separator();
+    if (ImGui::Button("CAPTURAR LOG GP / PP / SHADERDB", ImVec2(-1, 42))) {
+        if (launchExternalScript("run-lima-shader-diagnostics.sh"))
+            running = false;
+        else
+            ImGui::OpenPopup("shader_start_error");
+    }
+    if (ImGui::BeginPopup("shader_start_error")) {
+        ImGui::TextWrapped("Nao foi possivel iniciar o script de diagnostico. Verifique se o pacote completo foi instalado.");
+        ImGui::EndPopup();
+    }
+    const std::string marker = readText("/home/player/.local/share/a33-performance-manager/last-shader-diagnostic.txt");
+    field("ULTIMO LOG", marker.empty() ? "Nenhum log de shaders registrado." : marker);
+    ImGui::TextWrapped("A captura executa uma rodada do glmark2 com flags de depuracao, salva a saida completa em HOME e reabre o aplicativo. A captura e para diagnostico, nao altera nem recompila o Mesa.");
 }
 
 void style() {
@@ -504,7 +584,7 @@ int main(int, char**) {
         ImGui::SameLine();
         ImGui::TextDisabled("| MONITOR DE HARDWARE");
         ImGui::Separator();
-        ImGui::TextWrapped("Estado: monitoramento CPU/GPU somente leitura. Nenhuma configuracao sera alterada.");
+        ImGui::TextWrapped("Estado: monitoramento CPU/GPU somente leitura. Ajustes de clock e tensao permanecem bloqueados.");
         ImGui::Separator();
 
         if (ImGui::BeginTabBar("a33pm_tabs", ImGuiTabBarFlags_FittingPolicyScroll)) {
@@ -534,6 +614,14 @@ int main(int, char**) {
                 gpuPage(devfreqDevices);
                 ImGui::EndTabItem();
             }
+            if (ImGui::BeginTabItem("Benchmark")) {
+                benchmarkPage(running);
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem("Shaders")) {
+                shaderPage(running);
+                ImGui::EndTabItem();
+            }
             if (ImGui::BeginTabItem("Termica")) {
                 thermalPage(zones);
                 ImGui::EndTabItem();
@@ -561,7 +649,7 @@ int main(int, char**) {
         }
 
         ImGui::Separator();
-        ImGui::TextDisabled("A33PM alpha | Sem alteracoes de frequencia, tensao, governor ou Device Tree");
+        ImGui::TextDisabled("A33PM | Benchmark e diagnosticos isolados | Sem alteracoes de frequencia, tensao ou Device Tree");
         ImGui::End();
 
         ImGui::Render();
