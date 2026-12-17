@@ -54,6 +54,7 @@ profile_available() {
         lima|softpipe) overlay_ready ;;
         softpipe-llvm) [ -f "$PREFIX/usr/share/goodluckos-gpu/features/softpipe-llvm" ] ;;
         llvmpipe) [ -f "$PREFIX/usr/share/goodluckos-gpu/features/llvmpipe" ] ;;
+        system-default) return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -200,7 +201,7 @@ show_status() {
     pending=0
     [ "$selected" = "$active" ] || pending=1
     printf 'selected=%s\nactive=%s\nlast_good=%s\npending_reboot=%s\nlast_error=%s\nreport=%s\n' "$selected" "$active" "$last_good" "$pending" "$last_error" "$REPORT"
-    for p in lima softpipe softpipe-llvm llvmpipe; do
+    for p in lima softpipe softpipe-llvm llvmpipe system-default; do
         if profile_available "$p"; then ok=1; else ok=0; fi
         printf 'available_%s=%s\n' "$p" "$ok"
     done
@@ -208,7 +209,7 @@ show_status() {
 
 select_profile() {
     wanted=$1
-    case "$wanted" in lima|softpipe|softpipe-llvm|llvmpipe) ;; *) echo "Perfil desconhecido: $wanted" >&2; return 2 ;; esac
+    case "$wanted" in lima|softpipe|softpipe-llvm|llvmpipe|system-default) ;; *) echo "Perfil desconhecido: $wanted" >&2; return 2 ;; esac
     if ! profile_available "$wanted"; then
         echo "Perfil $wanted indisponivel: dependencias/overlay ainda nao instalados." >&2
         return 3
