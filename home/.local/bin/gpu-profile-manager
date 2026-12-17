@@ -146,7 +146,7 @@ emit_env() {
     profile=$1
     case "$profile" in
         lima|softpipe|softpipe-llvm|llvmpipe)
-            printf 'export LD_LIBRARY_PATH="%s"\n' "$LIBDIR"
+            printf 'export LD_LIBRARY_PATH="%s${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"\n' "$LIBDIR"
             printf 'export GBM_BACKENDS_PATH="%s/gbm"\n' "$LIBDIR"
             printf 'export LIBGL_DRIVERS_PATH="%s/dri"\n' "$LIBDIR"
             printf 'export MESA_SHADER_CACHE_DIR="%s/.cache/goodluckos-mesa"\n' "$HOME_DIR"
