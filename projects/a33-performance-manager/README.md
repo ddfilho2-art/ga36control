@@ -60,7 +60,7 @@ A aba Shaders executa uma captura com `LIMA_DEBUG=gp,pp,shaderdb` em um processo
 
 - Aplicativo: C++11 + SDL2 + Dear ImGui.
 - Build: Buildroot do GoodLuckOS; pacote A33PM registrado temporariamente e isoladamente durante CI.
-- Benchmark: Buildroot glmark2 DRM/GLESv2; runtime Mesa/Lima isolado no overlay HOME.
+- Benchmark: glmark2 `null-glesv2` com EGL surfaceless; runtime Mesa/Lima isolado no overlay HOME.
 - Instalação: mesclar a pasta `.local` do artefato na partição HOME, sem substituir a pasta inteira.
 - Repositório/branch: [ga36control — project/a33-performance-manager](https://github.com/ddfilho2-art/ga36control/tree/project/a33-performance-manager).
 
