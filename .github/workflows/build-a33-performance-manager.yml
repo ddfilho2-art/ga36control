@@ -46,6 +46,17 @@ jobs:
           echo "GOODLUCKOS_SHA=$(git -C "$RUNNER_TEMP/goodluckOS" rev-parse HEAD)" >> "$GITHUB_ENV"
           echo "Building against GoodLuckOS commit $(git -C "$RUNNER_TEMP/goodluckOS" rev-parse --short HEAD)"
 
+      - name: Pin the glmark2 source with EGL surfaceless support
+        run: |
+          set -euo pipefail
+          GLMARK2_SHA="22c527cb0556f3a1ac4445aaa52cc532760928d5"
+          git clone --filter=blob:none https://github.com/glmark2/glmark2.git "$RUNNER_TEMP/glmark2-source"
+          git -C "$RUNNER_TEMP/glmark2-source" checkout --detach "$GLMARK2_SHA"
+          test -f "$RUNNER_TEMP/glmark2-source/src/native-state-null.cpp"
+          grep -q "EGL_PLATFORM_SURFACELESS_MESA" "$RUNNER_TEMP/glmark2-source/src/gl-state-egl.cpp"
+          echo "GLMARK2_SHA=$GLMARK2_SHA" >> "$GITHUB_ENV"
+          echo "Pinned glmark2 source commit $GLMARK2_SHA"
+
       - name: Register A33PM as a temporary Buildroot external package
         run: |
           set -euo pipefail
@@ -76,10 +87,26 @@ jobs:
             -v "$GLOS/rootfs/board:/src/board:ro" \
             -v "$GLOS/rootfs/configs:/src/configs:ro" \
             -v "$GLOS/rootfs/package:/src/package:ro" \
+            -v "$RUNNER_TEMP/glmark2-source:/src/glmark2-source:ro" \
             -v "$RUNNER_TEMP/a33pm-out:/src/out" \
             -v "$RUNNER_TEMP/a33pm-dl:/src/dl" \
+            -e GLMARK2_UPSTREAM_SHA="$GLMARK2_SHA" \
             a33pm-goodluck-builder bash -lc '
               set -euo pipefail
+              # Buildroot currently ships the 2023.01 glmark2 release, which
+              # predates the upstream null/surfaceless EGL backend. Use the
+              # pinned upstream source tree mounted read-only by CI.
+              GLMARK_MK=/src/buildroot/package/glmark2/glmark2.mk
+              sed -i "s/^GLMARK2_VERSION = .*/GLMARK2_VERSION = 2023.01-a33pm/" "$GLMARK_MK"
+              sed -i "s|^GLMARK2_SITE = .*|GLMARK2_SITE = /src/glmark2-source|" "$GLMARK_MK"
+              if ! grep -q "^GLMARK2_SITE_METHOD = local$" "$GLMARK_MK"; then
+                sed -i "/^GLMARK2_SITE = /a GLMARK2_SITE_METHOD = local" "$GLMARK_MK"
+              fi
+              if ! grep -q "^GLMARK2_FLAVORS += null-glesv2$" "$GLMARK_MK"; then
+                sed -i "/^GLMARK2_FLAVORS += drm-glesv2$/a GLMARK2_FLAVORS += null-glesv2" "$GLMARK_MK"
+              fi
+              grep -q "^GLMARK2_SITE_METHOD = local$" "$GLMARK_MK"
+              grep -q "^GLMARK2_FLAVORS += null-glesv2$" "$GLMARK_MK"
               make -C /src/buildroot O=/src/out BR2_EXTERNAL=/src BR2_DL_DIR=/src/dl goodluck_defconfig
               printf "%s\\n" \\
                 "BR2_PACKAGE_MESA3D_GBM=y" \\
@@ -93,17 +120,19 @@ jobs:
               make -C /src/buildroot O=/src/out BR2_EXTERNAL=/src BR2_DL_DIR=/src/dl a33-performance-manager glmark2
               test -x /src/out/target/usr/bin/a33-performance-manager
               test -f /src/out/target/usr/lib/libimgui.so
-              test -x /src/out/target/usr/bin/glmark2-es2-drm
+              test -x /src/out/target/usr/bin/glmark2-es2-null
               test -d /src/out/target/usr/share/glmark2
               test -f /src/out/target/usr/lib/dri/lima_dri.so
               MESA_VERSION="$(sed -n 's/^MESA3D_VERSION = //p' /src/buildroot/package/mesa3d/mesa3d.mk | head -n 1)"
               GLMARK2_VERSION="$(sed -n 's/^GLMARK2_VERSION = //p' /src/buildroot/package/glmark2/glmark2.mk | head -n 1)"
+              GLMARK2_SOURCE_SHA="${GLMARK2_UPSTREAM_SHA:-unknown}"
               BUILDROOT_SHA="$(git -C /src/buildroot rev-parse HEAD)"
               {
                 echo "Buildroot commit: $BUILDROOT_SHA"
                 echo "Mesa version: ${MESA_VERSION:-unknown}"
                 echo "glmark2 version: ${GLMARK2_VERSION:-unknown}"
-                sha256sum /src/out/target/usr/bin/glmark2-es2-drm
+                echo "glmark2 upstream commit: $GLMARK2_SOURCE_SHA"
+                sha256sum /src/out/target/usr/bin/glmark2-es2-null
                 sha256sum /src/out/target/usr/lib/dri/lima_dri.so
               } > /src/out/a33pm-graphics-build-info.txt
               test -s /src/out/a33pm-graphics-build-info.txt
@@ -133,10 +162,10 @@ jobs:
           install -m 0755 scripts/run-lima-shader-diagnostics.sh "$APPDIR/run-lima-shader-diagnostics.sh"
           install -m 0644 home/.local/share/applications/a33-performance-manager.puppy dist/A33-Performance-Manager-HOME/.local/share/applications/
 
-          # Bundle glmark2 plus its data and an isolated Lima/GBM runtime.
-          # Keep these libraries out of APPDIR/lib so the SDL2 UI keeps using
-          # the original GoodLuckOS graphics stack.
-          install -m 0755 "$TARGET/usr/bin/glmark2-es2-drm" "$GLMARK_DIR/bin/glmark2-es2-drm"
+          # Bundle glmark2's EGL surfaceless/off-screen backend. The Lima
+          # renderer is selected via the DRM render node, not the sun4i display
+          # controller. Keep this Mesa runtime separate from the SDL2 UI.
+          install -m 0755 "$TARGET/usr/bin/glmark2-es2-null" "$GLMARK_DIR/bin/glmark2-es2-null"
           install -m 0644 "$RUNNER_TEMP/a33pm-out/a33pm-graphics-build-info.txt" "$GLMARK_DIR/BUILD-INFO.txt"
           echo "GoodLuckOS commit: $GOODLUCKOS_SHA" >> "$GLMARK_DIR/BUILD-INFO.txt"
           cp -a "$TARGET/usr/share/glmark2" "$GLMARK_DIR/share/"
@@ -144,7 +173,7 @@ jobs:
           # Resolve the transitive shared-library closure for glmark2 and
           # lima_dri.so from this exact Buildroot output. Keep glibc/loader
           # supplied by the running GoodLuckOS root filesystem.
-          QUEUE=("$GLMARK_DIR/bin/glmark2-es2-drm" "$GLMARK_DIR/dri/lima_dri.so")
+          QUEUE=("$GLMARK_DIR/bin/glmark2-es2-null" "$GLMARK_DIR/dri/lima_dri.so")
           declare -A SCANNED
           while [ "${#QUEUE[@]}" -gt 0 ]; do
             CURRENT="${QUEUE[0]}"
@@ -181,7 +210,7 @@ jobs:
               QUEUE+=("$GLMARK_DIR/lib/$NEEDED")
             done < <(readelf -d "$REAL_CURRENT" | awk -F'[][]' '/Shared library: / {print $2}')
           done
-          for required in libEGL.so.1 libGLESv2.so.2 libgbm.so.1 libdrm.so.2; do
+          for required in libEGL.so.1 libGLESv2.so.2 libdrm.so.2; do
             test -e "$GLMARK_DIR/lib/$required"
           done
           test -e "$GLMARK_DIR/dri/lima_dri.so"
@@ -191,8 +220,8 @@ jobs:
           for script in scripts/collect-a33-oc-report.sh scripts/run-glmark2-benchmark.sh scripts/run-lima-shader-diagnostics.sh; do
             sh -n "$script"
           done
-          file "$GLMARK_DIR/bin/glmark2-es2-drm" | tee dist/GLMARK2-ELF-file.txt
-          readelf -d "$GLMARK_DIR/bin/glmark2-es2-drm" | tee dist/GLMARK2-ELF-dependencies.txt
+          file "$GLMARK_DIR/bin/glmark2-es2-null" | tee dist/GLMARK2-ELF-file.txt
+          readelf -d "$GLMARK_DIR/bin/glmark2-es2-null" | tee dist/GLMARK2-ELF-dependencies.txt
           readelf -d "$GLMARK_DIR/dri/lima_dri.so" | tee dist/LIMA-DRI-dependencies.txt
           (cd "$GLMARK_DIR/lib" && find . -maxdepth 1 \( -type f -o -type l \) -printf '%f\n' | sort) > dist/GLMARK2-RUNTIME-LIBRARIES.txt
           grep -qi 'ARM' dist/ELF-file.txt
@@ -207,10 +236,11 @@ jobs:
           5. Ejete o cartao com seguranca e inicie o console.
           6. No Puppy, abra System > A33 Performance Manager.
 
-          Este pacote monitora CPU/GPU, gera relatorios, inclui glmark2-es2-drm
-          e captura diagnosticos GP/PP do Mesa Lima.
-          O benchmark fecha temporariamente a interface A33PM para liberar DRM/KMS,
-          executa tres rodadas com a mesma resolucao e reabre o aplicativo.
+          Este pacote monitora CPU/GPU, gera relatorios, inclui glmark2-es2-null
+          (EGL surfaceless/off-screen) e captura diagnosticos GP/PP do Mesa Lima.
+          O benchmark fecha temporariamente a interface A33PM para isolar a carga,
+          executa tres rodadas com o mesmo FBO 640x480 e reabre o aplicativo.
+          A nota so e aceita quando GL_RENDERER identifica Lima/Mali-4xx.
           Os logs e o resumo ficam em HOME/.local/share/a33-performance-manager/.
 
           A aba Shaders captura uma rodada com LIMA_DEBUG=gp,pp,shaderdb.
