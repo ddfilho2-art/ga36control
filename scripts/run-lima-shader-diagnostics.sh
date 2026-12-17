@@ -15,6 +15,7 @@ mkdir -p "$OUTDIR" 2>/dev/null || true
 
 finish() {
     if [ "$LOCK_HELD" -eq 1 ]; then
+        rm -f "$LOCK/pid"
         rmdir "$LOCK" 2>/dev/null || true
         "$APPDIR/launch.sh" >/dev/null 2>&1 &
     fi
@@ -25,10 +26,21 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 if ! mkdir "$LOCK" 2>/dev/null; then
-    echo "Diagnostico de shaders ja esta em execucao." > "$OUTDIR/already-running.txt"
-    exit 0
+    OWNER_PID="$(cat "$LOCK/pid" 2>/dev/null || true)"
+    case "$OWNER_PID" in
+        ''|*[!0-9]*) OWNER_PID="" ;;
+    esac
+    if [ -n "$OWNER_PID" ] && ! kill -0 "$OWNER_PID" 2>/dev/null; then
+        rm -f "$LOCK/pid"
+        rmdir "$LOCK" 2>/dev/null || true
+    fi
+    if ! mkdir "$LOCK" 2>/dev/null; then
+        echo "Diagnostico de shaders ja esta em execucao." > "$OUTDIR/already-running.txt"
+        exit 0
+    fi
 fi
 LOCK_HELD=1
+echo "$" > "$LOCK/pid"
 
 STAMP="$(date +%Y%m%d-%H%M%S 2>/dev/null || echo unknown-time)"
 case "$STAMP" in
