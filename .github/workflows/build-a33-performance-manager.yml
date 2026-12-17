@@ -120,11 +120,44 @@ jobs:
           install -m 0755 "$TARGET/usr/bin/glmark2-es2-drm" "$GLMARK_DIR/bin/glmark2-es2-drm"
           cp -a "$TARGET/usr/share/glmark2" "$GLMARK_DIR/share/"
           install -m 0644 "$TARGET/usr/lib/dri/lima_dri.so" "$GLMARK_DIR/dri/lima_dri.so"
-          for pattern in libEGL.so* libEGL_mesa.so* libGLESv2.so* libgbm.so* libdrm.so* libudev.so* libglapi.so* libpng*.so* libjpeg*.so* libz.so* libexpat.so* libstdc++.so* libgcc_s.so*; do
-            for lib in "$TARGET/usr/lib"/$pattern; do
-              [ -e "$lib" ] || continue
-              cp -a "$lib" "$GLMARK_DIR/lib/"
-            done
+          # Resolve the transitive shared-library closure for glmark2 and
+          # lima_dri.so from this exact Buildroot output. Keep glibc/loader
+          # supplied by the running GoodLuckOS root filesystem.
+          QUEUE=("$GLMARK_DIR/bin/glmark2-es2-drm" "$GLMARK_DIR/dri/lima_dri.so")
+          declare -A SCANNED
+          while [ "${#QUEUE[@]}" -gt 0 ]; do
+            CURRENT="${QUEUE[0]}"
+            QUEUE=("${QUEUE[@]:1}")
+            REAL_CURRENT="$(readlink -f "$CURRENT")"
+            [ -f "$REAL_CURRENT" ] || { echo "Invalid ELF dependency source: $CURRENT"; exit 1; }
+            if [ "${SCANNED[$REAL_CURRENT]+yes}" = "yes" ]; then
+              continue
+            fi
+            SCANNED["$REAL_CURRENT"]=1
+            while IFS= read -r NEEDED; do
+              case "$NEEDED" in
+                libc.so.*|libm.so.*|libpthread.so.*|libdl.so.*|librt.so.*|ld-linux*.so.*|libresolv.so.*|libutil.so.*|libanl.so.*)
+                  continue
+                  ;;
+              esac
+              CANDIDATE=""
+              for LIBROOT in "$TARGET/usr/lib" "$TARGET/lib"; do
+                if [ -e "$LIBROOT/$NEEDED" ]; then
+                  CANDIDATE="$LIBROOT/$NEEDED"
+                  break
+                fi
+              done
+              if [ -z "$CANDIDATE" ]; then
+                echo "Missing Buildroot runtime dependency: $NEEDED (required by $REAL_CURRENT)"
+                exit 1
+              fi
+              cp -a "$CANDIDATE" "$GLMARK_DIR/lib/"
+              REAL_LIB="$(readlink -f "$CANDIDATE")"
+              if [ "$REAL_LIB" != "$CANDIDATE" ]; then
+                cp -a "$REAL_LIB" "$GLMARK_DIR/lib/"
+              fi
+              QUEUE+=("$REAL_LIB")
+            done < <(readelf -d "$REAL_CURRENT" | sed -n 's/.*Shared library: \\[\\(.*\\)\\].*/\\1/p')
           done
           for required in libEGL.so.1 libGLESv2.so.2 libgbm.so.1 libdrm.so.2; do
             test -e "$GLMARK_DIR/lib/$required"
@@ -134,6 +167,7 @@ jobs:
           file "$APPDIR/a33-performance-manager" | tee dist/ELF-file.txt
           readelf -h "$APPDIR/a33-performance-manager" | tee dist/ELF-header.txt
           readelf -d "$APPDIR/a33-performance-manager" | tee dist/ELF-dependencies.txt
+          sh -n scripts/collect-a33-oc-report.sh scripts/run-glmark2-benchmark.sh scripts/run-lima-shader-diagnostics.sh
           file "$GLMARK_DIR/bin/glmark2-es2-drm" | tee dist/GLMARK2-ELF-file.txt
           readelf -d "$GLMARK_DIR/bin/glmark2-es2-drm" | tee dist/GLMARK2-ELF-dependencies.txt
           readelf -d "$GLMARK_DIR/dri/lima_dri.so" | tee dist/LIMA-DRI-dependencies.txt
