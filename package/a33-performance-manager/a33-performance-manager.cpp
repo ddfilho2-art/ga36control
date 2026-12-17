@@ -381,6 +381,7 @@ std::string generateDiagnosticReport() {
     struct utsname info;
     out << "A33 PERFORMANCE MANAGER - RELATORIO TECNICO\n";
     out << "Gerado em: " << stamp << "\n";
+    out << "Relogio: " << clockNote << "\n";
     out << "Modo: SOMENTE LEITURA\n";
     if (uname(&info) == 0)
         out << "Sistema: " << info.sysname << " " << info.release
@@ -413,7 +414,7 @@ std::string generateDiagnosticReport() {
     reportSection(out, "DEVICE TREE COMPATIBLE", "/sys/firmware/devicetree/base/compatible");
     reportSection(out, "DRM / GPU", "/sys/kernel/debug/dri/0/name");
     reportSection(out, "DRIVER GPU", "/sys/class/drm/card0/device/uevent");
-    reportSection(out, "VERSAO SDL", "/proc/version");
+    reportSection(out, "VERSAO KERNEL (PROC VERSION)", "/proc/version");
     reportSection(out, "ULTIMO BENCHMARK", "/home/player/.local/share/a33-performance-manager/last-benchmark.txt");
     reportSection(out, "ULTIMO DIAGNOSTICO DE SHADERS", "/home/player/.local/share/a33-performance-manager/last-shader-diagnostic.txt");
     out << "\n=== FIM DO RELATORIO ===\n";
@@ -493,6 +494,13 @@ void shaderPage(bool& running) {
     }
     const std::string marker = readText("/home/player/.local/share/a33-performance-manager/last-shader-diagnostic.txt");
     field("ULTIMO LOG", marker.empty() ? "Nenhum log de shaders registrado." : marker);
+    const std::string logPath = readText("/home/player/.local/share/a33-performance-manager/last-shader-diagnostic.txt");
+    const std::string logPreview = logPath.empty() ? "" : readPreview(logPath, 2500);
+    if (!logPreview.empty()) {
+        ImGui::BeginChild("shader_log_preview", ImVec2(0, 95), true);
+        ImGui::TextWrapped("%s", logPreview.c_str());
+        ImGui::EndChild();
+    }
     ImGui::TextWrapped("A captura executa uma rodada do glmark2 com flags de depuracao, salva a saida completa em HOME e reabre o aplicativo. A captura e para diagnostico, nao altera nem recompila o Mesa.");
 }
 
