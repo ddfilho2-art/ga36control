@@ -73,6 +73,184 @@ jobs:
             echo "Checking $script"
             sh -n "$script"
           done
+          bash -n scripts/ci-build-a33pm-buildroot.sh
+          # Catch the exact broken shell continuation that caused run #49.
+          if grep -nE '^[[:space:]]*\\\\
+        run: docker build --pull -t a33pm-goodluck-builder "$RUNNER_TEMP/goodluckOS/rootfs"
+
+      - name: Compile A33PM for ARMv7
+        run: |
+          set -euo pipefail
+          GLOS="$RUNNER_TEMP/goodluckOS"
+          mkdir -p "$RUNNER_TEMP/a33pm-out" "$RUNNER_TEMP/a33pm-dl"
+          docker run --rm \
+            -v "$GLOS/rootfs/scripts:/src/scripts:ro" \
+            -v "$GLOS/rootfs/board:/src/board:ro" \
+            -v "$GLOS/rootfs/configs:/src/configs:ro" \
+            -v "$GLOS/rootfs/package:/src/package:ro" \
+            -v "$RUNNER_TEMP/glmark2-source:/src/glmark2-source:ro" \
+            -v "$GITHUB_WORKSPACE/scripts/ci-build-a33pm-buildroot.sh:/src/ci-build-a33pm-buildroot.sh:ro" \
+            -v "$RUNNER_TEMP/a33pm-out:/src/out" \
+            -v "$RUNNER_TEMP/a33pm-dl:/src/dl" \
+            -e GLMARK2_UPSTREAM_SHA="$GLMARK2_SHA" \
+            a33pm-goodluck-builder bash /src/ci-build-a33pm-buildroot.sh
+
+      - name: Assemble HOME overlay and inspect binary
+        run: |
+          set -euo pipefail
+          APPDIR="dist/A33-Performance-Manager-HOME/.local/share/a33-performance-manager"
+          TARGET="$RUNNER_TEMP/a33pm-out/target"
+          GLMARK_DIR="$APPDIR/glmark"
+          mkdir -p "$APPDIR/lib" "$GLMARK_DIR/bin" "$GLMARK_DIR/share" "$GLMARK_DIR/lib" "$GLMARK_DIR/dri" dist/A33-Performance-Manager-HOME/.local/share/applications
+          install -m 0755 "$RUNNER_TEMP/a33pm-out/target/usr/bin/a33-performance-manager" "$APPDIR/a33-performance-manager"
+          install -m 0644 "$RUNNER_TEMP/a33pm-out/target/usr/lib/libimgui.so" "$APPDIR/lib/libimgui.so"
+          # SDL2 is also staged locally: do not assume the user's existing HOME
+          # image contains the same SDL2 shared-library version as the build.
+          SDL2_FOUND=0
+          for lib in "$RUNNER_TEMP/a33pm-out/target/usr/lib"/libSDL2-2.0.so*; do
+            [ -e "$lib" ] || continue
+            cp -a "$lib" "$APPDIR/lib/"
+            SDL2_FOUND=1
+          done
+          test "$SDL2_FOUND" -eq 1
+          install -m 0755 home/.local/share/a33-performance-manager/launch.sh "$APPDIR/launch.sh"
+          install -m 0755 scripts/collect-a33-oc-report.sh "$APPDIR/collect-a33-oc-report.sh"
+          install -m 0755 scripts/run-glmark2-benchmark.sh "$APPDIR/run-glmark2-benchmark.sh"
+          install -m 0755 scripts/run-lima-shader-diagnostics.sh "$APPDIR/run-lima-shader-diagnostics.sh"
+          install -m 0644 home/.local/share/applications/a33-performance-manager.puppy dist/A33-Performance-Manager-HOME/.local/share/applications/
+
+          # Bundle glmark2's EGL surfaceless/off-screen backend. The Lima
+          # renderer is selected via the DRM render node, not the sun4i display
+          # controller. Keep this Mesa runtime separate from the SDL2 UI.
+          install -m 0755 "$TARGET/usr/bin/glmark2-es2-null" "$GLMARK_DIR/bin/glmark2-es2-null"
+          install -m 0644 "$RUNNER_TEMP/a33pm-out/a33pm-graphics-build-info.txt" "$GLMARK_DIR/BUILD-INFO.txt"
+          echo "GoodLuckOS commit: $GOODLUCKOS_SHA" >> "$GLMARK_DIR/BUILD-INFO.txt"
+          cp -a "$TARGET/usr/share/glmark2" "$GLMARK_DIR/share/"
+          install -m 0644 "$TARGET/usr/lib/dri/lima_dri.so" "$GLMARK_DIR/dri/lima_dri.so"
+          # Resolve the transitive shared-library closure for glmark2 and
+          # lima_dri.so from this exact Buildroot output. Keep glibc/loader
+          # supplied by the running GoodLuckOS root filesystem.
+          QUEUE=("$GLMARK_DIR/bin/glmark2-es2-null" "$GLMARK_DIR/dri/lima_dri.so")
+          declare -A SCANNED
+          while [ "${#QUEUE[@]}" -gt 0 ]; do
+            CURRENT="${QUEUE[0]}"
+            QUEUE=("${QUEUE[@]:1}")
+            REAL_CURRENT="$(readlink -f "$CURRENT")"
+            [ -f "$REAL_CURRENT" ] || { echo "Invalid ELF dependency source: $CURRENT"; exit 1; }
+            if [ "${SCANNED[$REAL_CURRENT]+yes}" = "yes" ]; then
+              continue
+            fi
+            SCANNED["$REAL_CURRENT"]=1
+            while IFS= read -r NEEDED; do
+              case "$NEEDED" in
+                libc.so.*|libm.so.*|libpthread.so.*|libdl.so.*|librt.so.*|ld-linux*.so.*|libresolv.so.*|libutil.so.*|libanl.so.*)
+                  continue
+                  ;;
+              esac
+              CANDIDATE=""
+              for LIBROOT in "$TARGET/usr/lib" "$TARGET/lib"; do
+                if [ -e "$LIBROOT/$NEEDED" ]; then
+                  CANDIDATE="$LIBROOT/$NEEDED"
+                  break
+                fi
+              done
+              if [ -z "$CANDIDATE" ]; then
+                echo "Missing Buildroot runtime dependency: $NEEDED (required by $REAL_CURRENT)"
+                exit 1
+              fi
+              REAL_LIB="$(readlink -f "$CANDIDATE")"
+              REAL_NAME="$(basename "$REAL_LIB")"
+              cp -a "$REAL_LIB" "$GLMARK_DIR/lib/$REAL_NAME"
+              if [ "$NEEDED" != "$REAL_NAME" ]; then
+                ln -sfn "$REAL_NAME" "$GLMARK_DIR/lib/$NEEDED"
+              fi
+              QUEUE+=("$GLMARK_DIR/lib/$NEEDED")
+            done < <(readelf -d "$REAL_CURRENT" | awk -F'[][]' '/Shared library: / {print $2}')
+          done
+          for required in libEGL.so.1 libGLESv2.so.2 libdrm.so.2; do
+            test -e "$GLMARK_DIR/lib/$required"
+          done
+          test -e "$GLMARK_DIR/dri/lima_dri.so"
+          file "$APPDIR/a33-performance-manager" | tee dist/ELF-file.txt
+          readelf -h "$APPDIR/a33-performance-manager" | tee dist/ELF-header.txt
+          readelf -d "$APPDIR/a33-performance-manager" | tee dist/ELF-dependencies.txt
+          for script in scripts/collect-a33-oc-report.sh scripts/run-glmark2-benchmark.sh scripts/run-lima-shader-diagnostics.sh; do
+            sh -n "$script"
+          done
+          file "$GLMARK_DIR/bin/glmark2-es2-null" | tee dist/GLMARK2-ELF-file.txt
+          readelf -d "$GLMARK_DIR/bin/glmark2-es2-null" | tee dist/GLMARK2-ELF-dependencies.txt
+          readelf -d "$GLMARK_DIR/dri/lima_dri.so" | tee dist/LIMA-DRI-dependencies.txt
+          (cd "$GLMARK_DIR/lib" && find . -maxdepth 1 \( -type f -o -type l \) -printf '%f\n' | sort) > dist/GLMARK2-RUNTIME-LIBRARIES.txt
+          grep -qi 'ARM' dist/ELF-file.txt
+          grep -qi 'ARM' dist/GLMARK2-ELF-file.txt
+          cat > dist/A33-Performance-Manager-HOME/LEIA-ME.txt <<'TXT'
+          A33 PERFORMANCE MANAGER - INSTALACAO
+
+          1. Use somente o microSD experimental. Preserve o cartao Panel 1 funcional.
+          2. Abra a particao HOME e faca uma copia da pasta .local existente.
+          3. Copie a pasta .local deste pacote para a raiz de HOME, mesclando pastas.
+          4. Nao apague nem substitua toda a pasta .local existente.
+          5. Ejete o cartao com seguranca e inicie o console.
+          6. No Puppy, abra System > A33 Performance Manager.
+
+          Este pacote monitora CPU/GPU, gera relatorios, inclui glmark2-es2-null
+          (EGL surfaceless/off-screen) e captura diagnosticos GP/PP do Mesa Lima.
+          O benchmark fecha temporariamente a interface A33PM para isolar a carga,
+          executa tres rodadas com o mesmo FBO 640x480 e reabre o aplicativo.
+          A nota so e aceita quando GL_RENDERER identifica Lima/Mali-4xx.
+          Os logs e o resumo ficam em HOME/.local/share/a33-performance-manager/.
+
+          A aba Shaders captura uma rodada com LIMA_DEBUG=gp,pp,shaderdb.
+          Nenhuma flag fica ativa no uso normal; LIMA_PPIR_FORCE_SPILLING nao e
+          habilitada automaticamente.
+
+          Esta versao continua somente leitura quanto a hardware. Nao altera
+          frequencias, governor, tensao, OPP, kernel, Device Tree ou boot.
+
+          Relatorio tecnico:
+          Abra System > A33 Performance Manager, entre na aba Relatorio
+          e pressione GERAR RELATORIO TECNICO. O arquivo sera salvo na
+          pasta pessoal do usuario (HOME); o caminho sera mostrado na tela.
+          A coleta e somente de leitura e nao requer terminal.
+          TXT
+          (
+            cd dist
+            zip -qr A33-Performance-Manager-HOME.zip A33-Performance-Manager-HOME
+          )
+          sha256sum dist/A33-Performance-Manager-HOME.zip > dist/SHA256SUMS.txt
+
+      - name: Record build provenance
+        run: |
+          {
+            echo "Project repository: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+            echo "Project commit: $GITHUB_SHA"
+            echo "GoodLuckOS repository: https://github.com/CodeZombie/goodluckOS"
+            echo "GoodLuckOS commit: $GOODLUCKOS_SHA"
+            echo "Workflow run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > dist/BUILD-INFO.txt
+
+      - name: Upload verified build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: A33-Performance-Manager-HOME
+          path: |
+            dist/A33-Performance-Manager-HOME.zip
+            dist/ELF-file.txt
+            dist/ELF-header.txt
+            dist/ELF-dependencies.txt
+            dist/BUILD-INFO.txt
+            dist/SHA256SUMS.txt
+            dist/GLMARK2-ELF-file.txt
+            dist/GLMARK2-ELF-dependencies.txt
+            dist/LIMA-DRI-dependencies.txt
+            dist/GLMARK2-RUNTIME-LIBRARIES.txt
+            dist/A33-Performance-Manager-HOME/.local/share/a33-performance-manager/glmark/BUILD-INFO.txt
+          if-no-files-found: error
+          retention-days: 30
+ scripts/ci-build-a33pm-buildroot.sh; then
+            echo "Unexpected standalone shell continuation in CI build script" >&2
+            exit 1
+          fi
 
       - name: Build GoodLuckOS Buildroot container
         run: docker build --pull -t a33pm-goodluck-builder "$RUNNER_TEMP/goodluckOS/rootfs"
