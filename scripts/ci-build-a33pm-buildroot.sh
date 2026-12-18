@@ -29,8 +29,7 @@ fi
 sed -i '/^[[:space:]]*depends on BR2_PACKAGE_GLMARK2_FLAVOR_ANY$/d' "$GLMARK_CONFIG"
 grep -Fqx 'GLMARK2_DEPENDENCIES += host-pkgconf jpeg libegl libpng' "$GLMARK_MK"
 sed -i 's/^GLMARK2_DEPENDENCIES = host-pkgconf jpeg libegl libpng$/GLMARK2_DEPENDENCIES = host-pkgconf jpeg libgles libegl libpng/' "$GLMARK_MK"
-sed -i '/^GLMARK2_DEPENDENCIES += libdrm libgbm libgles udev$/d' "$GLMARK_MK"
-sed -i '/^GLMARK2_FLAVORS += drm-glesv2$/d' "$GLMARK_MK"
+sed -i '/^ifeq ($(BR2_PACKAGE_GLMARK2_FLAVOR_DRM_GLESV2),y)$/,/^endif$/d' "$GLMARK_MK"
 if ! grep -qx 'GLMARK2_FLAVORS += null-glesv2' "$GLMARK_MK"; then
     sed -i '/^$(eval $(meson-package))$/i GLMARK2_FLAVORS += null-glesv2' "$GLMARK_MK"
 fi
