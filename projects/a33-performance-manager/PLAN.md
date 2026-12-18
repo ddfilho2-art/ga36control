@@ -170,3 +170,11 @@
 - Correção no workflow: resolver dependências recursivamente com saída explícita por biblioteca, iniciar a fila também com EGL/GLES/DRM (bibliotecas que podem ser carregadas por `dlopen` e não constar em DT_NEEDED do executável), procurar dependências em `/usr/lib`, `/lib` e `/usr/lib/dri`, validar links quebrados e imprimir diagnóstico detalhado. Foi incluído trap para indicar linha e comando exatos em uma eventual falha.
 - Run #63 (ID 50281768236), iniciado a partir da revisão do empacotamento, passou por checkout, preparação das fontes, preflight e está construindo o contêiner Buildroot. A etapa de compilação e a montagem do overlay ainda não começaram na última consulta.
 - O pacote ZIP só será considerado pronto após sucesso de todas as etapas, presença do artefato no GitHub, conferência do SHA-256 e inspeção do conteúdo do ZIP e dos ELF ARMv7. Não instalar sobre o microSD Panel 1.
+
+
+### 18/12/2026 — Run #63: causa raiz do overlay e correção das bibliotecas-raiz
+- Run #63 (ID 50281768236; commit anterior ao patch) concluiu a compilação ARMv7 do A33PM, glmark2-es2-null e Mesa/Lima. A falha ficou restrita à montagem/validação do HOME overlay; nenhum artefato foi publicado.
+- O log detalhado demonstrou que o resolver colocava as bibliotecas-raiz libEGL.so.1, libGLESv2.so.2 e libdrm.so.2 na fila de leitura ELF, mas só copiava suas dependências DT_NEEDED. Assim, analisava os arquivos reais e mesmo assim não criava os nomes SONAME obrigatórios dentro de glmark/lib. A checagem final falhava em libEGL.so.1.
+- Correção commitada no workflow em 77cb51a6a1c22310b733033627b3c4b227eef1c9: resolver cada biblioteca-raiz, copiar seu arquivo ELF real para glmark/lib, recriar o link SONAME quando necessário, registrar a origem e colocar o arquivo do próprio overlay na fila de varredura. O fechamento dinâmico passa a incluir tanto as três raízes quanto suas dependências.
+- A nova execução automática é a #65 (run ID 50293655910), disparada pelo commit da correção. Ela precisa passar por compilação, montagem, inspeção ELF ARMv7, ZIP, SHA-256 e upload antes de considerar o pacote instalável. A execução #64 (ID 50281791248) pertence ao commit anterior e não valida a correção acima.
+- Nenhum cartão deve ser alterado enquanto não houver artefato final aprovado e inspecionado. Preservar integralmente o cartão Panel 1.
