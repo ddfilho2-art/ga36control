@@ -7,6 +7,7 @@ OUTPUT="/src/out"
 DOWNLOADS="/src/dl"
 GLMARK_SOURCE="/src/glmark2-source"
 GLMARK_MK="$BUILDROOT/package/glmark2/glmark2.mk"
+GLMARK_CONFIG="$BUILDROOT/package/glmark2/Config.in"
 
 : "${GLMARK2_UPSTREAM_SHA:?GLMARK2_UPSTREAM_SHA must identify the pinned glmark2 source commit}"
 test -d "$GLMARK_SOURCE/.git"
@@ -21,22 +22,30 @@ if ! grep -qx 'GLMARK2_SITE_METHOD = local' "$GLMARK_MK"; then
     sed -i '/^GLMARK2_SITE = /a GLMARK2_SITE_METHOD = local' "$GLMARK_MK"
 fi
 
-# Use Buildroot's native DRM/GLESv2 Kconfig switch only as the package gate
-# (it selects GLMARK2_FLAVOR_ANY and its dependencies). In this private CI
-# checkout, map that switch to null-glesv2 so the binary uses EGL surfaceless,
-# not the A33 display engine's DRM/KMS connector.
-grep -Fqx 'GLMARK2_DEPENDENCIES += libdrm libgbm libgles udev' "$GLMARK_MK"
-grep -Fqx 'GLMARK2_FLAVORS += drm-glesv2' "$GLMARK_MK"
-sed -i 's/^GLMARK2_DEPENDENCIES += libdrm libgbm libgles udev$/GLMARK2_DEPENDENCIES += libgles/' "$GLMARK_MK"
-sed -i 's/^GLMARK2_FLAVORS += drm-glesv2$/GLMARK2_FLAVORS += null-glesv2/' "$GLMARK_MK"
+# The upstream package gates GLMARK2 on FLAVOR_ANY. The A33PM null
+# backend is a headless EGL/GLES benchmark and must not depend on DRM/KMS,
+# GBM, UDEV or a window-system flavor. Remove only this package-level
+# flavor gate in the disposable CI checkout, then build null-glesv2 directly.
+sed -i '/^[[:space:]]*depends on BR2_PACKAGE_GLMARK2_FLAVOR_ANY$/d' "$GLMARK_CONFIG"
+grep -Fqx 'GLMARK2_DEPENDENCIES += host-pkgconf jpeg libegl libpng' "$GLMARK_MK"
+sed -i 's/^GLMARK2_DEPENDENCIES = host-pkgconf jpeg libegl libpng$/GLMARK2_DEPENDENCIES = host-pkgconf jpeg libgles libegl libpng/' "$GLMARK_MK"
+sed -i '/^GLMARK2_DEPENDENCIES += libdrm libgbm libgles udev$/d' "$GLMARK_MK"
+sed -i '/^GLMARK2_FLAVORS += drm-glesv2$/d' "$GLMARK_MK"
+if ! grep -qx 'GLMARK2_FLAVORS += null-glesv2' "$GLMARK_MK"; then
+    sed -i '/^$(eval $(meson-package))$/i GLMARK2_FLAVORS += null-glesv2' "$GLMARK_MK"
+fi
 
 grep -qx 'GLMARK2_SITE_METHOD = local' "$GLMARK_MK"
-grep -qx 'GLMARK2_DEPENDENCIES += libgles' "$GLMARK_MK"
+grep -qx 'GLMARK2_DEPENDENCIES = host-pkgconf jpeg libgles libegl libpng' "$GLMARK_MK"
 grep -qx 'GLMARK2_FLAVORS += null-glesv2' "$GLMARK_MK"
+if grep -q 'depends on BR2_PACKAGE_GLMARK2_FLAVOR_ANY' "$GLMARK_CONFIG"; then
+    echo "glmark2 package still has its flavor gate" >&2
+    exit 1
+fi
 
 make -C "$BUILDROOT" O="$OUTPUT" BR2_EXTERNAL=/src BR2_DL_DIR="$DOWNLOADS" goodluck_defconfig
 
-printf '%s\\n' 'BR2_PACKAGE_MESA3D_GALLIUM_DRIVER_LIMA=y' 'BR2_PACKAGE_MESA3D_OPENGL_EGL=y' 'BR2_PACKAGE_MESA3D_OPENGL_ES=y' 'BR2_PACKAGE_MESA3D_GBM=y' 'BR2_PACKAGE_GLMARK2=y' 'BR2_PACKAGE_GLMARK2_FLAVOR_DRM_GLESV2=y' >> "$OUTPUT/.config"
+printf '%s\\n' 'BR2_PACKAGE_MESA3D_GALLIUM_DRIVER_LIMA=y' 'BR2_PACKAGE_MESA3D_OPENGL_EGL=y' 'BR2_PACKAGE_MESA3D_OPENGL_ES=y' 'BR2_PACKAGE_MESA3D_GBM=y' 'BR2_PACKAGE_GLMARK2=y' >> "$OUTPUT/.config"
 
 make -C "$BUILDROOT" O="$OUTPUT" BR2_EXTERNAL=/src BR2_DL_DIR="$DOWNLOADS" olddefconfig
 
@@ -59,7 +68,6 @@ require_config 'BR2_PACKAGE_MESA3D_OPENGL_EGL=y'
 require_config 'BR2_PACKAGE_MESA3D_OPENGL_ES=y'
 require_config 'BR2_PACKAGE_MESA3D_GBM=y'
 require_config 'BR2_PACKAGE_GLMARK2=y'
-require_config 'BR2_PACKAGE_GLMARK2_FLAVOR_DRM_GLESV2=y'
 require_config 'BR2_PACKAGE_HAS_LIBEGL=y'
 require_config 'BR2_PACKAGE_HAS_LIBGLES=y'
 
