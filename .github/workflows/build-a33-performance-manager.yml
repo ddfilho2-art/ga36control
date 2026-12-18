@@ -128,48 +128,81 @@ jobs:
           echo "GoodLuckOS commit: $GOODLUCKOS_SHA" >> "$GLMARK_DIR/BUILD-INFO.txt"
           cp -a "$TARGET/usr/share/glmark2" "$GLMARK_DIR/share/"
           install -m 0644 "$TARGET/usr/lib/dri/lima_dri.so" "$GLMARK_DIR/dri/lima_dri.so"
-          # Resolve the transitive shared-library closure for glmark2 and
-          # lima_dri.so from this exact Buildroot output. Keep glibc/loader
-          # supplied by the running GoodLuckOS root filesystem.
+          # Resolve the complete runtime closure for glmark2 and Mesa Lima.
+          # Seed EGL/GLES/DRM explicitly: a driver can dlopen a library that
+          # does not appear in the executable's direct DT_NEEDED list.
+          echo "[overlay] Starting isolated Mesa/glmark2 runtime assembly"
           QUEUE=("$GLMARK_DIR/bin/glmark2-es2-null" "$GLMARK_DIR/dri/lima_dri.so")
-          declare -A SCANNED
+          for required in libEGL.so.1 libGLESv2.so.2 libdrm.so.2; do
+            if [ ! -e "$TARGET/usr/lib/$required" ] && [ ! -e "$TARGET/lib/$required" ]; then
+              echo "[overlay] Required runtime library missing from Buildroot target: $required" >&2
+              find "$TARGET/usr/lib" "$TARGET/lib" -maxdepth 4 -name "$required" -print 2>/dev/null || true
+              exit 1
+            fi
+            QUEUE+=("$TARGET/usr/lib/$required")
+          done
+          declare -A SCANNED=()
           while [ "${#QUEUE[@]}" -gt 0 ]; do
             CURRENT="${QUEUE[0]}"
             QUEUE=("${QUEUE[@]:1}")
-            REAL_CURRENT="$(readlink -f "$CURRENT")"
-            [ -f "$REAL_CURRENT" ] || { echo "Invalid ELF dependency source: $CURRENT"; exit 1; }
+            REAL_CURRENT="$(readlink -f -- "$CURRENT" || true)"
+            if [ -z "$REAL_CURRENT" ] || [ ! -f "$REAL_CURRENT" ]; then
+              echo "[overlay] Invalid ELF dependency source: $CURRENT -> $REAL_CURRENT" >&2
+              exit 1
+            fi
             if [ "${SCANNED[$REAL_CURRENT]+yes}" = "yes" ]; then
               continue
             fi
             SCANNED["$REAL_CURRENT"]=1
+            echo "[overlay] Scanning $(basename "$REAL_CURRENT")"
+            NEEDED_FILE="$RUNNER_TEMP/a33pm-needed-libraries.txt"
+            if ! readelf -d "$REAL_CURRENT" > "$RUNNER_TEMP/a33pm-readelf-dynamic.txt"; then
+              echo "[overlay] readelf failed for $REAL_CURRENT" >&2
+              exit 1
+            fi
+            awk -F'[][]' '/Shared library: / {print $2}' "$RUNNER_TEMP/a33pm-readelf-dynamic.txt" > "$NEEDED_FILE"
             while IFS= read -r NEEDED; do
+              [ -n "$NEEDED" ] || continue
               case "$NEEDED" in
                 libc.so.*|libm.so.*|libpthread.so.*|libdl.so.*|librt.so.*|ld-linux*.so.*|libresolv.so.*|libutil.so.*|libanl.so.*)
                   continue
                   ;;
               esac
               CANDIDATE=""
-              for LIBROOT in "$TARGET/usr/lib" "$TARGET/lib"; do
+              for LIBROOT in "$TARGET/usr/lib" "$TARGET/lib" "$TARGET/usr/lib/dri"; do
                 if [ -e "$LIBROOT/$NEEDED" ]; then
                   CANDIDATE="$LIBROOT/$NEEDED"
                   break
                 fi
               done
               if [ -z "$CANDIDATE" ]; then
-                echo "Missing Buildroot runtime dependency: $NEEDED (required by $REAL_CURRENT)"
+                CANDIDATE="$(find "$TARGET/usr/lib" "$TARGET/lib" -type f -name "$NEEDED" -print -quit 2>/dev/null || true)"
+              fi
+              if [ -z "$CANDIDATE" ]; then
+                echo "[overlay] Missing dependency: $NEEDED (required by $REAL_CURRENT)" >&2
+                echo "[overlay] Buildroot library candidates:" >&2
+                find "$TARGET/usr/lib" "$TARGET/lib" -maxdepth 4 -type f -o -type l 2>/dev/null | grep -E '/(lib(EGL|GLES|drm|gallium|LLVM|expat|z|stdc\+\+)[^/]*)$' | head -100 >&2 || true
                 exit 1
               fi
-              REAL_LIB="$(readlink -f "$CANDIDATE")"
+              REAL_LIB="$(readlink -f -- "$CANDIDATE" || true)"
+              if [ -z "$REAL_LIB" ] || [ ! -f "$REAL_LIB" ]; then
+                echo "[overlay] Broken dependency path: $NEEDED -> $CANDIDATE -> $REAL_LIB" >&2
+                exit 1
+              fi
               REAL_NAME="$(basename "$REAL_LIB")"
               cp -a "$REAL_LIB" "$GLMARK_DIR/lib/$REAL_NAME"
               if [ "$NEEDED" != "$REAL_NAME" ]; then
                 ln -sfn "$REAL_NAME" "$GLMARK_DIR/lib/$NEEDED"
               fi
+              echo "[overlay] Bundled $NEEDED from $CANDIDATE"
               QUEUE+=("$GLMARK_DIR/lib/$NEEDED")
-            done < <(readelf -d "$REAL_CURRENT" | awk -F'[][]' '/Shared library: / {print $2}')
+            done < "$NEEDED_FILE"
           done
           for required in libEGL.so.1 libGLESv2.so.2 libdrm.so.2; do
-            test -e "$GLMARK_DIR/lib/$required"
+            if [ ! -e "$GLMARK_DIR/lib/$required" ]; then
+              echo "[overlay] Runtime closure did not include required library: $required" >&2
+              exit 1
+            fi
           done
           test -e "$GLMARK_DIR/dri/lima_dri.so"
           file "$APPDIR/a33-performance-manager" | tee dist/ELF-file.txt
