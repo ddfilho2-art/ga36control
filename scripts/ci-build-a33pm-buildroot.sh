@@ -88,11 +88,78 @@ require_config 'BR2_PACKAGE_HAS_LIBGLES=y'
 
 make -C "$BUILDROOT" O="$OUTPUT" BR2_EXTERNAL=/src BR2_DL_DIR="$DOWNLOADS" a33-performance-manager glmark2
 
-test -x "$OUTPUT/target/usr/bin/a33-performance-manager"
-test -f "$OUTPUT/target/usr/lib/libimgui.so"
-test -x "$OUTPUT/target/usr/bin/glmark2-es2-null"
-test -d "$OUTPUT/target/usr/share/glmark2"
-test -f "$OUTPUT/target/usr/lib/dri/lima_dri.so"
+# Mesa 26.x can install Gallium as one megadriver (libgallium-<version>.so)
+# rather than individual lima_dri.so files. The normal DRI loader interface
+# still expects the lima_dri.so driver alias. Buildroot's current Mesa install
+# step in this configuration placed libgallium in /usr/lib but did not create
+# the alias, so reproduce the upstream megadriver symlink in the disposable
+# target tree. Older Mesa layouts that already provide lima_dri.so are kept.
+LIMA_DRI="$OUTPUT/target/usr/lib/dri/lima_dri.so"
+if [ ! -e "$LIMA_DRI" ]; then
+    shopt -s nullglob
+    GALLIUM_MODULES=("$OUTPUT/target/usr/lib"/libgallium-*.so)
+    shopt -u nullglob
+    if [ "${#GALLIUM_MODULES[@]}" -ne 1 ]; then
+        echo "Unable to identify exactly one Mesa Gallium megadriver for Lima." >&2
+        printf 'Found module: %s\\n' "${GALLIUM_MODULES[@]}" >&2
+        find "$OUTPUT/target/usr/lib" -maxdepth 3 \\( -name '*gallium*' -o -name '*lima*' -o -name '*dri*' \\) -print >&2 || true
+        exit 1
+    fi
+    mkdir -p "$(dirname "$LIMA_DRI")"
+    ln -sfn "../$(basename "${GALLIUM_MODULES[0]}")" "$LIMA_DRI"
+    echo "Created Mesa Lima DRI alias: $LIMA_DRI -> $(readlink "$LIMA_DRI")"
+fi
+
+require_path() {
+    local description="$1"
+    local path="$2"
+    local kind="$3"
+    case "$kind" in
+        executable) [ -x "$path" ] ;;
+        file) [ -f "$path" ] ;;
+        directory) [ -d "$path" ] ;;
+        *) echo "Internal CI error: unknown path check '$kind'." >&2; exit 1 ;;
+    esac || {
+        echo "Required $kind missing: $description ($path)" >&2
+        echo "--- relevant target files ---" >&2
+        find "$OUTPUT/target/usr" -maxdepth 4 \\( -name '*a33*' -o -name '*imgui*' -o -name '*glmark*' -o -name '*gallium*' -o -name '*lima*' \\) -print >&2 || true
+        exit 1
+    }
+    echo "Verified $description: $path"
+}
+
+require_path "A33PM executable" "$OUTPUT/target/usr/bin/a33-performance-manager" executable
+require_path "Dear ImGui shared library" "$OUTPUT/target/usr/lib/libimgui.so" file
+require_path "glmark2 EGL surfaceless executable" "$OUTPUT/target/usr/bin/glmark2-es2-null" executable
+require_path "glmark2 data assets" "$OUTPUT/target/usr/share/glmark2" directory
+require_path "Mesa Lima DRI module/megadriver alias" "$LIMA_DRI" file
+LIMA_DRI_REAL="$(readlink -f "$LIMA_DRI")"
+case "$LIMA_DRI_REAL" in
+    "$OUTPUT/target/usr/lib/"libgallium-*.so|"$OUTPUT/target/usr/lib/dri/lima_dri.so")
+        ;;
+    *)
+        echo "Unexpected Lima DRI module target: $LIMA_DRI_REAL" >&2
+        exit 1
+        ;;
+esac
+
+MESA_VERSION="$(sed -n 's/^MESA3D_VERSION = //p' "$BUILDROOT/package/mesa3d/mesa3d.mk" | head -n 1)"
+GLMARK2_VERSION="$(sed -n 's/^GLMARK2_VERSION = //p' "$GLMARK_MK" | head -n 1)"
+BUILDROOT_SHA="$(git -C "$BUILDROOT" rev-parse HEAD)"
+{
+    echo "Buildroot commit: $BUILDROOT_SHA"
+    echo "Mesa version: ${MESA_VERSION:-unknown}"
+    echo "glmark2 version: ${GLMARK2_VERSION:-unknown}"
+    echo "glmark2 upstream commit: $GLMARK2_UPSTREAM_SHA"
+    echo "Lima DRI module: $LIMA_DRI"
+    echo "Lima DRI resolved target: $LIMA_DRI_REAL"
+    sha256sum "$OUTPUT/target/usr/bin/glmark2-es2-null"
+    sha256sum "$OUTPUT/target/usr/lib/dri/lima_dri.so"
+    sha256sum "$LIMA_DRI_REAL"
+} > "$OUTPUT/a33pm-graphics-build-info.txt"
+test -s "$OUTPUT/a33pm-graphics-build-info.txt"
+
+echo "A33PM, glmark2 null-glesv2 and Mesa Lima DRI runtime verified."
 
 MESA_VERSION="$(sed -n 's/^MESA3D_VERSION = //p' "$BUILDROOT/package/mesa3d/mesa3d.mk" | head -n 1)"
 GLMARK2_VERSION="$(sed -n 's/^GLMARK2_VERSION = //p' "$GLMARK_MK" | head -n 1)"
