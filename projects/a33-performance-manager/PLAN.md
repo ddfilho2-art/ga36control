@@ -1,7 +1,7 @@
 # Plano de voo — A33 Performance Manager
 
-**Última atualização:** 17/12/2026  
-**Estado:** monitoramento CPU/GPU, relatório expandido, benchmark GLES2 off-screen e laboratório de shaders implementados; revisão da CI/Buildroot em andamento, run #59 (ID 50195487446) na etapa Compile A33PM for ARMv7. Nenhuma função de overclock foi liberada.  
+**Última atualização:** 18/12/2026
+**Estado:** integração A33PM + glmark2 compilada; correção do carregamento/alias Mesa Gallium Lima e revisão final da CI em andamento (runs #61 e #62). Nenhuma função de overclock foi liberada.
 **Branch:** `project/a33-performance-manager`  
 **Repositório de trabalho:** https://github.com/ddfilho2-art/ga36control/tree/project/a33-performance-manager  
 **Plano completo:** Biblioteca do ChatGPT, `PLANO_A33_PERFORMANCE_MANAGER.md`.
@@ -152,3 +152,13 @@
 - A sintaxe dos três scripts shell e do helper Bash foi validada pelo passo preflight no runner antes de iniciar o contêiner.
 - Run #59, ID 50195487446, commit do projeto 1a2b1c784ced8b84e1bbc4b473c84020fd6b6bdc: checkout, preparação, pin do glmark2, validação dos scripts e construção do contêiner aprovados; a etapa de compilação ARMv7 está em execução na última consulta. Ainda sem artefato/resultado final.
 - Critério de aprovação mantido: confirmar .config resolvido, build de A33PM e glmark2 null-GLES2, existência de lima_dri.so e assets, inspeção de ELF ARM32, closure de bibliotecas, ZIP HOME, SHA-256 e upload do artefato. Não instalar até todas as verificações passarem.
+
+
+### 18/12/2026 — Causa raiz do run #59 e correção Mesa megadriver
+- O log completo do run #59 (ID 50195487446) confirmou que o código C++ do A33PM compilou e foi instalado no target ARMv7; o Mesa 26.1.8 também compilou o driver Gallium Lima e gerou `libgallium-26.1.8.so`; glmark2 null-glesv2 compilou e instalou o executável e todos os assets.
+- A falha do run #59 ocorreu na verificação pós-`make`: o helper exigia `/usr/lib/dri/lima_dri.so`, porém este Mesa usa o modelo megadriver e colocou `libgallium-26.1.8.so` em `/usr/lib`. O driver Lima já estava dentro do megadriver; faltava o alias DRI convencional esperado pelo loader e pela montagem do overlay.
+- Correção commitada no helper: identificar exatamente um `libgallium-*.so`, criar o alias `/usr/lib/dri/lima_dri.so -> ../libgallium-*.so` somente no target descartável do CI, resolver/verificar o destino, validar executável A33PM, libimgui, binário/assets glmark2 e registrar hashes do driver e benchmark. Nenhum arquivo do cartão ou do sistema GoodLuckOS instalado é alterado.
+- Run #60 (ID 50203410066) reprovado no preflight, antes do contêiner, devido a escapes extras nos parênteses do comando de diagnóstico `find` introduzido na primeira versão da correção. A causa foi corrigida com diagnóstico por `find | grep`; não foi erro C++/Mesa.
+- Run #61 (ID 50203482107), commit `c265a99984d287f06b86d661240b58c9c9ac088c`: preflight, contêiner e início da compilação ARMv7 passaram; compilação ainda em andamento na última consulta.
+- Run #62 (ID 50203517175), commit `eb4b50820fa4428d2cc8d65a25ca4df9aae0efe4`: disparado após remover um bloco de metadados duplicado do helper; aguardando execução na última consulta.
+- Critério de aprovação inalterado: completar montagem do HOME overlay, inspecionar ELF ARM32, fechar dependências de SDL2/ImGui e Mesa/Lima, confirmar o alias Lima empacotado, gerar ZIP e SHA-256 e revisar os artefatos antes de qualquer instalação.
