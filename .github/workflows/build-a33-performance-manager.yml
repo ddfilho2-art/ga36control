@@ -99,6 +99,7 @@ jobs:
       - name: Assemble HOME overlay and inspect binary
         run: |
           set -euo pipefail
+          trap 'rc=$?; echo "[overlay] ERROR at line $LINENO (exit $rc): $BASH_COMMAND" >&2; exit "$rc"' ERR
           APPDIR="dist/A33-Performance-Manager-HOME/.local/share/a33-performance-manager"
           TARGET="$RUNNER_TEMP/a33pm-out/target"
           GLMARK_DIR="$APPDIR/glmark"
@@ -139,7 +140,9 @@ jobs:
               find "$TARGET/usr/lib" "$TARGET/lib" -maxdepth 4 -name "$required" -print 2>/dev/null || true
               exit 1
             fi
-            QUEUE+=("$TARGET/usr/lib/$required")
+            REQUIRED_PATH="$TARGET/usr/lib/$required"
+            [ -e "$REQUIRED_PATH" ] || REQUIRED_PATH="$TARGET/lib/$required"
+            QUEUE+=("$REQUIRED_PATH")
           done
           declare -A SCANNED=()
           while [ "${#QUEUE[@]}" -gt 0 ]; do
