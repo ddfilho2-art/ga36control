@@ -142,7 +142,18 @@ jobs:
             fi
             REQUIRED_PATH="$TARGET/usr/lib/$required"
             [ -e "$REQUIRED_PATH" ] || REQUIRED_PATH="$TARGET/lib/$required"
-            QUEUE+=("$REQUIRED_PATH")
+            REAL_REQUIRED="$(readlink -f -- "$REQUIRED_PATH" || true)"
+            if [ -z "$REAL_REQUIRED" ] || [ ! -f "$REAL_REQUIRED" ]; then
+              echo "[overlay] Broken required runtime library: $required -> $REQUIRED_PATH -> $REAL_REQUIRED" >&2
+              exit 1
+            fi
+            REAL_REQUIRED_NAME="$(basename "$REAL_REQUIRED")"
+            cp -a "$REAL_REQUIRED" "$GLMARK_DIR/lib/$REAL_REQUIRED_NAME"
+            if [ "$required" != "$REAL_REQUIRED_NAME" ]; then
+              ln -sfn "$REAL_REQUIRED_NAME" "$GLMARK_DIR/lib/$required"
+            fi
+            echo "[overlay] Seeded runtime library $required from $REQUIRED_PATH"
+            QUEUE+=("$GLMARK_DIR/lib/$required")
           done
           declare -A SCANNED=()
           while [ "${#QUEUE[@]}" -gt 0 ]; do
