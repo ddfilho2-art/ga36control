@@ -1,7 +1,7 @@
 # Plano de voo — A33 Performance Manager
 
 **Última atualização:** 18/12/2026
-**Estado:** integração A33PM + glmark2 compilada; correção do carregamento/alias Mesa Gallium Lima e revisão final da CI em andamento (runs #61 e #62). Nenhuma função de overclock foi liberada.
+**Estado:** compilação ARMv7 concluída nos runs #61/#62; empacotamento do runtime Mesa/glmark2 em revisão. Run #63 em andamento com resolução recursiva de dependências reforçada. Nenhuma instalação autorizada ainda.
 **Branch:** `project/a33-performance-manager`  
 **Repositório de trabalho:** https://github.com/ddfilho2-art/ga36control/tree/project/a33-performance-manager  
 **Plano completo:** Biblioteca do ChatGPT, `PLANO_A33_PERFORMANCE_MANAGER.md`.
@@ -162,3 +162,11 @@
 - Run #61 (ID 50203482107), commit `c265a99984d287f06b86d661240b58c9c9ac088c`: preflight, contêiner e início da compilação ARMv7 passaram; compilação ainda em andamento na última consulta.
 - Run #62 (ID 50203517175), commit `eb4b50820fa4428d2cc8d65a25ca4df9aae0efe4`: disparado após remover um bloco de metadados duplicado do helper; aguardando execução na última consulta.
 - Critério de aprovação inalterado: completar montagem do HOME overlay, inspecionar ELF ARM32, fechar dependências de SDL2/ImGui e Mesa/Lima, confirmar o alias Lima empacotado, gerar ZIP e SHA-256 e revisar os artefatos antes de qualquer instalação.
+
+
+### 18/12/2026 — Compilação ARMv7 aprovada; empacotamento em revisão
+- Runs #61 (ID 50203482107) e #62 (ID 50203517175) concluíram com sucesso a etapa **Compile A33PM for ARMv7**. Os logs mostram o binário A33PM, `libimgui.so`, `glmark2-es2-null`, os assets glmark2 e o driver Mesa Lima sendo gerados/instalados.
+- A etapa **Assemble HOME overlay and inspect binary** falhou nos dois runs. O log mostra o alias Lima criado e as verificações dos cinco arquivos principais aprovadas. A falha ocorreu durante a montagem do fechamento de dependências dinâmicas do runtime privado glmark2/Mesa; os dois logs antigos não registraram o comando/arquivo exato que encerrou o shell, portanto não se atribui uma dependência específica sem evidência.
+- Correção no workflow: resolver dependências recursivamente com saída explícita por biblioteca, iniciar a fila também com EGL/GLES/DRM (bibliotecas que podem ser carregadas por `dlopen` e não constar em DT_NEEDED do executável), procurar dependências em `/usr/lib`, `/lib` e `/usr/lib/dri`, validar links quebrados e imprimir diagnóstico detalhado. Foi incluído trap para indicar linha e comando exatos em uma eventual falha.
+- Run #63 (ID 50281768236), iniciado a partir da revisão do empacotamento, passou por checkout, preparação das fontes, preflight e está construindo o contêiner Buildroot. A etapa de compilação e a montagem do overlay ainda não começaram na última consulta.
+- O pacote ZIP só será considerado pronto após sucesso de todas as etapas, presença do artefato no GitHub, conferência do SHA-256 e inspeção do conteúdo do ZIP e dos ELF ARMv7. Não instalar sobre o microSD Panel 1.
