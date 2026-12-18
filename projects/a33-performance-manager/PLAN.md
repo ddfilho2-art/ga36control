@@ -1,7 +1,7 @@
 # Plano de voo — A33 Performance Manager
 
 **Última atualização:** 17/12/2026  
-**Estado:** monitoramento CPU/GPU, relatório expandido, benchmark GLES2 off-screen e laboratório de shaders implementados no código; compilação integrada #49 (ID 50181486544) aguardando runner/validação. Nenhuma função de overclock foi liberada.  
+**Estado:** monitoramento CPU/GPU, relatório expandido, benchmark GLES2 off-screen e laboratório de shaders implementados; revisão da CI/Buildroot em andamento, run #59 (ID 50195487446) na etapa Compile A33PM for ARMv7. Nenhuma função de overclock foi liberada.  
 **Branch:** `project/a33-performance-manager`  
 **Repositório de trabalho:** https://github.com/ddfilho2-art/ga36control/tree/project/a33-performance-manager  
 **Plano completo:** Biblioteca do ChatGPT, `PLANO_A33_PERFORMANCE_MANAGER.md`.
@@ -139,3 +139,16 @@
 4. Validação no GA36: abrir A33PM, gerar novo relatório e conferir devfreq/OPP/reguladores/clocks; executar benchmark; encaminhar resumo e logs; executar captura GP/PP apenas depois de conferir o benchmark normal.
 5. Trabalho Mesa/GPIR/PPIR: não aplicar otimizações ao compilador sem os logs reais e um caso reproduzível; qualquer patch será isolado, comparado com baseline e validado visualmente nos jogos.
 6. Controle CPU/GPU e overclock: permanece bloqueado. Não alterar frequência, governor, tensão, OPP, Device Tree, kernel, PLL/CCU ou MMIO. A liberação dependerá de identificação elétrica/OPPs/limites térmicos e estabilidade na GA36-MB V1.2.
+
+
+### 18/12/2026 — Revisão aprofundada da CI e correções de Buildroot
+- Avaliação das execuções #49–#59. Nenhuma delas ainda gerou artefato instalável. Os pacotes dos builds anteriores #2–#4 não contêm todas as funcionalidades atuais e não devem ser usados como versão final.
+- Runs #49 e #50: falha antes da compilação C++/Mesa por continuação incorreta do shell no comando printf aninhado em docker bash -lc; shell tentou executar uma opção Kconfig como comando.
+- Run #53: comprovado pelos logs que a CI ainda executava o bloco inline antigo, embora a tentativa de migrá-lo para script separado tivesse sido gravada em commit posterior. O workflow foi refeito e o passo compile foi confirmado por leitura de volta.
+- Run #54: o helper externo passou a ser executado, mas o .config final descartou BR2_PACKAGE_GLMARK2=y; o novo símbolo Kconfig customizado não apareceu no resultado resolvido. A análise do Buildroot mostrou que o flavor DRM/GLESv2 tinha dependências extras de GBM/UDEV/threads que não são requisito para EGL surfaceless.
+- Run #55/56: tentativas de habilitar a opção nativa de DRM como gate mantiveram o pacote desabilitado. A revisão identificou que printf '%s\\n' dentro do script escrito no GitHub havia preservado duas barras invertidas, escrevendo \\n literal em vez de gerar uma linha por opção Kconfig.
+- Run #57: preparação do pacote glmark2 falhou ainda antes de make; foram adicionados marcadores por etapa e verificações explícitas dos arquivos Makefile/Config.in temporários.
+- Correção vigente no helper scripts/ci-build-a33pm-buildroot.sh (commit 1a2b1c784ced8b84e1bbc4b473c84020fd6b6bdc): printf com uma única barra invertida real (%s\n), diagnóstico da configuração Kconfig, remove somente o gate depends on BR2_PACKAGE_GLMARK2_FLAVOR_ANY do pacote no Buildroot descartável, remove o bloco de flavor DRM do Makefile temporário e compila exclusivamente null-glesv2 com libgles/libegl. O fonte upstream permanece fixado em 22c527cb0556f3a1ac4445aaa52cc532760928d5. Nenhuma dessas alterações modifica o repositório GoodLuckOS original; elas ocorrem apenas na cópia descartável dentro do CI.
+- A sintaxe dos três scripts shell e do helper Bash foi validada pelo passo preflight no runner antes de iniciar o contêiner.
+- Run #59, ID 50195487446, commit do projeto 1a2b1c784ced8b84e1bbc4b473c84020fd6b6bdc: checkout, preparação, pin do glmark2, validação dos scripts e construção do contêiner aprovados; a etapa de compilação ARMv7 está em execução na última consulta. Ainda sem artefato/resultado final.
+- Critério de aprovação mantido: confirmar .config resolvido, build de A33PM e glmark2 null-GLES2, existência de lima_dri.so e assets, inspeção de ELF ARM32, closure de bibliotecas, ZIP HOME, SHA-256 e upload do artefato. Não instalar até todas as verificações passarem.
