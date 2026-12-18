@@ -101,8 +101,8 @@ if [ ! -e "$LIMA_DRI" ]; then
     shopt -u nullglob
     if [ "${#GALLIUM_MODULES[@]}" -ne 1 ]; then
         echo "Unable to identify exactly one Mesa Gallium megadriver for Lima." >&2
-        printf 'Found module: %s\\n' "${GALLIUM_MODULES[@]}" >&2
-        find "$OUTPUT/target/usr/lib" -maxdepth 3 \\( -name '*gallium*' -o -name '*lima*' -o -name '*dri*' \\) -print >&2 || true
+        printf 'Found module: %s\n' "${GALLIUM_MODULES[@]}" >&2
+        find "$OUTPUT/target/usr/lib" -maxdepth 3 -print | grep -Ei 'gallium|lima|dri' >&2 || true
         exit 1
     fi
     mkdir -p "$(dirname "$LIMA_DRI")"
@@ -122,7 +122,7 @@ require_path() {
     esac || {
         echo "Required $kind missing: $description ($path)" >&2
         echo "--- relevant target files ---" >&2
-        find "$OUTPUT/target/usr" -maxdepth 4 \\( -name '*a33*' -o -name '*imgui*' -o -name '*glmark*' -o -name '*gallium*' -o -name '*lima*' \\) -print >&2 || true
+        find "$OUTPUT/target/usr" -maxdepth 4 -print | grep -Ei 'a33|imgui|glmark|gallium|lima' >&2 || true
         exit 1
     }
     echo "Verified $description: $path"
