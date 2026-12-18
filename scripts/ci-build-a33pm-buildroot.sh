@@ -160,18 +160,3 @@ BUILDROOT_SHA="$(git -C "$BUILDROOT" rev-parse HEAD)"
 test -s "$OUTPUT/a33pm-graphics-build-info.txt"
 
 echo "A33PM, glmark2 null-glesv2 and Mesa Lima DRI runtime verified."
-
-MESA_VERSION="$(sed -n 's/^MESA3D_VERSION = //p' "$BUILDROOT/package/mesa3d/mesa3d.mk" | head -n 1)"
-GLMARK2_VERSION="$(sed -n 's/^GLMARK2_VERSION = //p' "$GLMARK_MK" | head -n 1)"
-BUILDROOT_SHA="$(git -C "$BUILDROOT" rev-parse HEAD)"
-{
-    echo "Buildroot commit: $BUILDROOT_SHA"
-    echo "Mesa version: ${MESA_VERSION:-unknown}"
-    echo "glmark2 version: ${GLMARK2_VERSION:-unknown}"
-    echo "glmark2 upstream commit: $GLMARK2_UPSTREAM_SHA"
-    sha256sum "$OUTPUT/target/usr/bin/glmark2-es2-null"
-    sha256sum "$OUTPUT/target/usr/lib/dri/lima_dri.so"
-} > "$OUTPUT/a33pm-graphics-build-info.txt"
-test -s "$OUTPUT/a33pm-graphics-build-info.txt"
-
-echo "A33PM and glmark2 null-glesv2 compiled and required runtime files verified."
