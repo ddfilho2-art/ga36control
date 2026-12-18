@@ -83,61 +83,18 @@ jobs:
           set -euo pipefail
           GLOS="$RUNNER_TEMP/goodluckOS"
           mkdir -p "$RUNNER_TEMP/a33pm-out" "$RUNNER_TEMP/a33pm-dl"
+          test -f "$GITHUB_WORKSPACE/scripts/ci-build-a33pm-buildroot.sh"
           docker run --rm \
             -v "$GLOS/rootfs/scripts:/src/scripts:ro" \
             -v "$GLOS/rootfs/board:/src/board:ro" \
             -v "$GLOS/rootfs/configs:/src/configs:ro" \
             -v "$GLOS/rootfs/package:/src/package:ro" \
             -v "$RUNNER_TEMP/glmark2-source:/src/glmark2-source:ro" \
+            -v "$GITHUB_WORKSPACE/scripts/ci-build-a33pm-buildroot.sh:/src/ci-build-a33pm-buildroot.sh:ro" \
             -v "$RUNNER_TEMP/a33pm-out:/src/out" \
             -v "$RUNNER_TEMP/a33pm-dl:/src/dl" \
             -e GLMARK2_UPSTREAM_SHA="$GLMARK2_SHA" \
-            a33pm-goodluck-builder bash -lc '
-              set -euo pipefail
-              # Buildroot currently ships the 2023.01 glmark2 release, which
-              # predates the upstream null/surfaceless EGL backend. Use the
-              # pinned upstream source tree mounted read-only by CI.
-              GLMARK_MK=/src/buildroot/package/glmark2/glmark2.mk
-              sed -i "s/^GLMARK2_VERSION = .*/GLMARK2_VERSION = 2023.01-a33pm/" "$GLMARK_MK"
-              sed -i "s|^GLMARK2_SITE = .*|GLMARK2_SITE = /src/glmark2-source|" "$GLMARK_MK"
-              if ! grep -q "^GLMARK2_SITE_METHOD = local$" "$GLMARK_MK"; then
-                sed -i "/^GLMARK2_SITE = /a GLMARK2_SITE_METHOD = local" "$GLMARK_MK"
-              fi
-              if ! grep -q "^GLMARK2_FLAVORS += null-glesv2$" "$GLMARK_MK"; then
-                sed -i "/^GLMARK2_FLAVORS += drm-glesv2$/a GLMARK2_FLAVORS += null-glesv2" "$GLMARK_MK"
-              fi
-              grep -q "^GLMARK2_SITE_METHOD = local$" "$GLMARK_MK"
-              grep -q "^GLMARK2_FLAVORS += null-glesv2$" "$GLMARK_MK"
-              make -C /src/buildroot O=/src/out BR2_EXTERNAL=/src BR2_DL_DIR=/src/dl goodluck_defconfig
-              printf "%s\\n" \\
-                "BR2_PACKAGE_MESA3D_GBM=y" \\
-                "BR2_PACKAGE_GLMARK2=y" \\
-                "BR2_PACKAGE_GLMARK2_FLAVOR_DRM_GLESV2=y" >> /src/out/.config
-              make -C /src/buildroot O=/src/out BR2_EXTERNAL=/src BR2_DL_DIR=/src/dl olddefconfig
-              grep -q "^BR2_PACKAGE_A33_PERFORMANCE_MANAGER=y$" /src/out/.config
-              grep -q "^BR2_PACKAGE_MESA3D_GBM=y$" /src/out/.config
-              grep -q "^BR2_PACKAGE_GLMARK2=y$" /src/out/.config
-              grep -q "^BR2_PACKAGE_GLMARK2_FLAVOR_DRM_GLESV2=y$" /src/out/.config
-              make -C /src/buildroot O=/src/out BR2_EXTERNAL=/src BR2_DL_DIR=/src/dl a33-performance-manager glmark2
-              test -x /src/out/target/usr/bin/a33-performance-manager
-              test -f /src/out/target/usr/lib/libimgui.so
-              test -x /src/out/target/usr/bin/glmark2-es2-null
-              test -d /src/out/target/usr/share/glmark2
-              test -f /src/out/target/usr/lib/dri/lima_dri.so
-              MESA_VERSION="$(sed -n 's/^MESA3D_VERSION = //p' /src/buildroot/package/mesa3d/mesa3d.mk | head -n 1)"
-              GLMARK2_VERSION="$(sed -n 's/^GLMARK2_VERSION = //p' /src/buildroot/package/glmark2/glmark2.mk | head -n 1)"
-              GLMARK2_SOURCE_SHA="${GLMARK2_UPSTREAM_SHA:-unknown}"
-              BUILDROOT_SHA="$(git -C /src/buildroot rev-parse HEAD)"
-              {
-                echo "Buildroot commit: $BUILDROOT_SHA"
-                echo "Mesa version: ${MESA_VERSION:-unknown}"
-                echo "glmark2 version: ${GLMARK2_VERSION:-unknown}"
-                echo "glmark2 upstream commit: $GLMARK2_SOURCE_SHA"
-                sha256sum /src/out/target/usr/bin/glmark2-es2-null
-                sha256sum /src/out/target/usr/lib/dri/lima_dri.so
-              } > /src/out/a33pm-graphics-build-info.txt
-              test -s /src/out/a33pm-graphics-build-info.txt
-            '
+            a33pm-goodluck-builder bash /src/ci-build-a33pm-buildroot.sh
 
       - name: Assemble HOME overlay and inspect binary
         run: |
