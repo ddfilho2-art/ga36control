@@ -16,6 +16,7 @@ grep -q "EGL_PLATFORM_SURFACELESS_MESA" "$GLMARK_SOURCE/src/gl-state-egl.cpp"
 
 # Buildroot 2026.08-rc2 ships glmark2 2023.01, which lacks the EGL
 # surfaceless/null backend. Use the pinned upstream source in this isolated CI.
+echo "[A33PM CI] Pinning glmark2 source and local Buildroot site"
 sed -i 's/^GLMARK2_VERSION = .*/GLMARK2_VERSION = 2023.01-a33pm/' "$GLMARK_MK"
 sed -i 's|^GLMARK2_SITE = .*|GLMARK2_SITE = /src/glmark2-source|' "$GLMARK_MK"
 if ! grep -qx 'GLMARK2_SITE_METHOD = local' "$GLMARK_MK"; then
@@ -26,26 +27,41 @@ fi
 # backend is a headless EGL/GLES benchmark and must not depend on DRM/KMS,
 # GBM, UDEV or a window-system flavor. Remove only this package-level
 # flavor gate in the disposable CI checkout, then build null-glesv2 directly.
+echo "[A33PM CI] Enabling a headless null-glesv2 flavor without the window-system gate"
 sed -i '/^[[:space:]]*depends on BR2_PACKAGE_GLMARK2_FLAVOR_ANY$/d' "$GLMARK_CONFIG"
-grep -Fqx 'GLMARK2_DEPENDENCIES += host-pkgconf jpeg libegl libpng' "$GLMARK_MK"
+if ! grep -Fqx 'GLMARK2_DEPENDENCIES = host-pkgconf jpeg libegl libpng' "$GLMARK_MK"; then
+    echo "Unexpected upstream glmark2 dependencies in $GLMARK_MK" >&2
+    cat "$GLMARK_MK" >&2
+    exit 1
+fi
 sed -i 's/^GLMARK2_DEPENDENCIES = host-pkgconf jpeg libegl libpng$/GLMARK2_DEPENDENCIES = host-pkgconf jpeg libgles libegl libpng/' "$GLMARK_MK"
 sed -i '/^ifeq ($(BR2_PACKAGE_GLMARK2_FLAVOR_DRM_GLESV2),y)$/,/^endif$/d' "$GLMARK_MK"
 if ! grep -qx 'GLMARK2_FLAVORS += null-glesv2' "$GLMARK_MK"; then
     sed -i '/^$(eval $(meson-package))$/i GLMARK2_FLAVORS += null-glesv2' "$GLMARK_MK"
 fi
 
-grep -qx 'GLMARK2_SITE_METHOD = local' "$GLMARK_MK"
-grep -qx 'GLMARK2_DEPENDENCIES = host-pkgconf jpeg libgles libegl libpng' "$GLMARK_MK"
-grep -qx 'GLMARK2_FLAVORS += null-glesv2' "$GLMARK_MK"
+for expected in \
+    'GLMARK2_SITE_METHOD = local' \
+    'GLMARK2_DEPENDENCIES = host-pkgconf jpeg libgles libegl libpng' \
+    'GLMARK2_FLAVORS += null-glesv2'; do
+    if ! grep -Fqx "$expected" "$GLMARK_MK"; then
+        echo "Temporary glmark2 package modification missing: $expected" >&2
+        cat "$GLMARK_MK" >&2
+        exit 1
+    fi
+done
 if grep -q 'depends on BR2_PACKAGE_GLMARK2_FLAVOR_ANY' "$GLMARK_CONFIG"; then
     echo "glmark2 package still has its flavor gate" >&2
     exit 1
 fi
 
+echo "[A33PM CI] Creating GoodLuckOS Buildroot configuration"
 make -C "$BUILDROOT" O="$OUTPUT" BR2_EXTERNAL=/src BR2_DL_DIR="$DOWNLOADS" goodluck_defconfig
 
-printf '%s\\n' 'BR2_PACKAGE_MESA3D_GALLIUM_DRIVER_LIMA=y' 'BR2_PACKAGE_MESA3D_OPENGL_EGL=y' 'BR2_PACKAGE_MESA3D_OPENGL_ES=y' 'BR2_PACKAGE_MESA3D_GBM=y' 'BR2_PACKAGE_GLMARK2=y' >> "$OUTPUT/.config"
+echo "[A33PM CI] Appending required graphics options"
+printf '%s\n' 'BR2_PACKAGE_MESA3D_GALLIUM_DRIVER_LIMA=y' 'BR2_PACKAGE_MESA3D_OPENGL_EGL=y' 'BR2_PACKAGE_MESA3D_OPENGL_ES=y' 'BR2_PACKAGE_MESA3D_GBM=y' 'BR2_PACKAGE_GLMARK2=y' >> "$OUTPUT/.config"
 
+echo "[A33PM CI] Resolving Buildroot Kconfig"
 make -C "$BUILDROOT" O="$OUTPUT" BR2_EXTERNAL=/src BR2_DL_DIR="$DOWNLOADS" olddefconfig
 
 echo "=== Effective Buildroot Kconfig ==="
