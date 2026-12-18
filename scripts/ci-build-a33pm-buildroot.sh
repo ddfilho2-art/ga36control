@@ -55,14 +55,7 @@ make -C "$BUILDROOT" O="$OUTPUT" BR2_EXTERNAL=/src BR2_DL_DIR="$DOWNLOADS" goodl
 
 # Use a single printf argument list; this avoids shell line-continuation
 # ambiguity when invoked through Docker from GitHub Actions.
-printf '%s\n' \
-    'BR2_PACKAGE_MESA3D_GALLIUM_DRIVER_LIMA=y' \
-    'BR2_PACKAGE_MESA3D_OPENGL_EGL=y' \
-    'BR2_PACKAGE_MESA3D_OPENGL_ES=y' \
-    'BR2_PACKAGE_MESA3D_GBM=y' \
-    'BR2_PACKAGE_GLMARK2=y' \
-    'BR2_PACKAGE_GLMARK2_FLAVOR_NULL_GLESV2=y' \
-    '# BR2_PACKAGE_GLMARK2_FLAVOR_DRM_GLESV2 is not set' >> "$OUTPUT/.config"
+printf '%s\\n' 'BR2_PACKAGE_MESA3D_GALLIUM_DRIVER_LIMA=y' 'BR2_PACKAGE_MESA3D_OPENGL_EGL=y' 'BR2_PACKAGE_MESA3D_OPENGL_ES=y' 'BR2_PACKAGE_MESA3D_GBM=y' 'BR2_PACKAGE_GLMARK2=y' 'BR2_PACKAGE_GLMARK2_FLAVOR_NULL_GLESV2=y' '# BR2_PACKAGE_GLMARK2_FLAVOR_DRM_GLESV2 is not set' >> "$OUTPUT/.config"
 
 make -C "$BUILDROOT" O="$OUTPUT" BR2_EXTERNAL=/src BR2_DL_DIR="$DOWNLOADS" olddefconfig
 
